@@ -1,14 +1,24 @@
+import json
 import logging
 import os
 import subprocess
+import urllib.request
 import wave
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
 from config import FFMPEG_PATH
-from core import production_method as pm
+from core import media_cache, production_method as pm
+from core.settings_store import load_settings
 
 logger = logging.getLogger("SoundDesigner")
+
+ELEVENLABS_MUSIC_PROMPTS: Dict[str, str] = {
+    "dark": "Dark atmospheric minimal cinematic underscore, subtle sub bass pulse, suspenseful, instrumental only, no vocals",
+    "tension": "Modern rhythmic documentary tension beat, 112 bpm, subtle percussive pulse and low strings, instrumental only, no vocals",
+    "upbeat": "Energetic modern social media creator background beat, 124 bpm, clean electronic groove, inspiring, instrumental only, no vocals",
+    "calm": "Warm minimal lo-fi ambient underscore, soft keys and gentle texture, storytelling mood, instrumental only, no vocals",
+}
 
 
 def get_wav_duration(wav_path: str) -> float:
@@ -123,6 +133,39 @@ class SoundDesigner:
         return pm.build_plan({"title": title, "full_spoken_script": spoken_script}, words, dur, shots)
 
     @classmethod
+    def _try_elevenlabs_music(cls, mood: str, dur: float) -> Optional[str]:
+        """Génère (ou lit en cache 24h) une musique instrumentale IA via ElevenLabs Music API si activée.
+        Retourne None silencieusement si la clé est absente, désactivée ou refusée (ex. compte gratuit)."""
+        try:
+            cfg = (load_settings().get("elevenlabs") or {})
+            if not cfg.get("music_enabled", False):
+                return None
+            api_key = (cfg.get("api_key") or os.getenv("ELEVENLABS_API_KEY") or "").strip()
+            if not api_key:
+                return None
+            dur_ms = max(10000, min(120000, int((dur + 2.0) * 1000)))
+            cache_key = f"{mood}_{dur_ms // 5000}"
+            cached = media_cache.get_file("el_bgm", cache_key, ext=".mp3")
+            if cached:
+                return str(cached)
+            prompt = ELEVENLABS_MUSIC_PROMPTS.get(mood, ELEVENLABS_MUSIC_PROMPTS["calm"])
+            payload = json.dumps({"prompt": prompt, "music_length_ms": dur_ms}).encode("utf-8")
+            req = urllib.request.Request(
+                "https://api.elevenlabs.io/v1/music",
+                data=payload,
+                headers={"xi-api-key": api_key, "Content-Type": "application/json", "Accept": "audio/mpeg"},
+                method="POST",
+            )
+            with urllib.request.urlopen(req, timeout=35) as resp:
+                audio_bytes = resp.read()
+            if len(audio_bytes) > 2000:
+                saved = media_cache.put_file("el_bgm", cache_key, audio_bytes, ext=".mp3")
+                return str(saved)
+        except Exception as e:
+            logger.info(f"ElevenLabs Music indisponible ({e}) — bascule sur le synthétiseur local FFmpeg.")
+        return None
+
+    @classmethod
     def _build_cmd(
         cls,
         voice_wav: str,
@@ -131,6 +174,7 @@ class SoundDesigner:
         dur: float,
         enable_music: bool,
         enable_sfx: bool,
+        custom_music_path: Optional[str] = None,
     ) -> List[str]:
         mood = plan.get("mood") or "calm"
         dark = pm.is_dark_mood(mood)
@@ -157,19 +201,27 @@ class SoundDesigner:
         sc_i = 0
 
         if enable_music:
-            expr, lp = _music_expr(mood)
-            inputs += ["-f", "lavfi", "-t", f"{dur:.2f}", "-i", f"aevalsrc='{expr}':s=44100"]
             cut = ""
             cut_len = float(music_cfg.get("cut_before_twist_s") or 0.0)
             if twist_t is not None and cut_len > 0:
                 a, b = max(0.0, float(twist_t) - cut_len), float(twist_t) + 0.15
                 cut = f",volume=enable='between(t,{a:.2f},{b:.2f})':volume=0"
-            parts.append(
-                f"[{idx}:a]aformat=sample_rates=44100:channel_layouts=stereo,lowpass=f={lp},"
-                "aecho=0.8:0.8:70|140:0.25|0.15,"
-                f"afade=t=in:st=0:d=1.2,afade=t=out:st={fade_out:.2f}:d=1.6,"
-                f"volume={float(music_cfg.get('db', -17.0)):.1f}dB{cut}[mus_raw]"
-            )
+            if custom_music_path and os.path.exists(custom_music_path):
+                inputs += ["-stream_loop", "-1", "-t", f"{dur + 0.15:.2f}", "-i", custom_music_path]
+                parts.append(
+                    f"[{idx}:a]aformat=sample_rates=44100:channel_layouts=stereo,"
+                    f"afade=t=in:st=0:d=1.0,afade=t=out:st={fade_out:.2f}:d=1.6,"
+                    f"volume={float(music_cfg.get('db', -17.0)):.1f}dB{cut}[mus_raw]"
+                )
+            else:
+                expr, lp = _music_expr(mood)
+                inputs += ["-f", "lavfi", "-t", f"{dur + 0.15:.2f}", "-i", f"aevalsrc='{expr}':s=44100"]
+                parts.append(
+                    f"[{idx}:a]aformat=sample_rates=44100:channel_layouts=stereo,lowpass=f={lp},"
+                    "aecho=0.8:0.8:70|140:0.25|0.15,"
+                    f"afade=t=in:st=0:d=1.2,afade=t=out:st={fade_out:.2f}:d=1.6,"
+                    f"volume={float(music_cfg.get('db', -17.0)):.1f}dB{cut}[mus_raw]"
+                )
             parts.append(f"[mus_raw][vsc{sc_i}]sidechaincompress=threshold=0.05:ratio=3:attack=25:release=420[mus]")
             sc_i += 1
             mix.append("[mus]")
@@ -291,7 +343,11 @@ class SoundDesigner:
         if not plan:
             plan = cls._fallback_plan(voice_wav, spoken_script, title, shots)
 
-        ok = cls._run(cls._build_cmd(voice_wav, output_wav, plan, dur, enable_music, enable_sfx), output_wav)
+        custom_music = cls._try_elevenlabs_music(plan.get("mood") or "calm", dur) if enable_music else None
+        ok = cls._run(cls._build_cmd(voice_wav, output_wav, plan, dur, enable_music, enable_sfx, custom_music_path=custom_music), output_wav)
+        if not ok and custom_music:
+            # Fallback garanti vers le synthétiseur FFmpeg si le MP3 externe échoue
+            ok = cls._run(cls._build_cmd(voice_wav, output_wav, plan, dur, enable_music, enable_sfx, custom_music_path=None), output_wav)
         if output_no_music_wav and enable_music:
             cls._run(cls._build_cmd(voice_wav, output_no_music_wav, plan, dur, False, True), output_no_music_wav)
         return output_wav if ok else voice_wav

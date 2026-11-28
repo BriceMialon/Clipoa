@@ -472,6 +472,19 @@ class VoiceEngine:
         except Exception:
             return ""
 
+    @staticmethod
+    def clean_narration_text(text: str) -> str:
+        """Nettoie les artefacts Markdown et didascalies avant synthèse vocale (sans casser C#, F#, etc.)."""
+        if not text:
+            return ""
+        s = text.replace("*", "")
+        s = re.sub(r"(?m)^[ \t]{0,3}#{1,6}[ \t]+(.*?)[ \t]*$", lambda m: re.sub(r"[ \t]+#+[ \t]*$", "", m.group(1)), s)
+        s = re.sub(r"\[([^\]\n]+)\]\((?:[^()\n]|\([^()\n]*\))*\)", r"\1", s)
+        s = re.sub(r"\[[^\]\n]{1,80}\]", "", s)
+        s = re.sub(r"[ \t]{2,}", " ", s)
+        s = re.sub(r"\n{3,}", "\n\n", s)
+        return s.strip()
+
     @classmethod
     def generate_voice(
         cls,
@@ -493,7 +506,8 @@ class VoiceEngine:
         - 'el:<voice_id>': ElevenLabs API
         - 'edge:<voice_name>': Unlimited offline-style Edge-TTS fallback
         """
-        if not (text or "").strip():
+        text = cls.clean_narration_text(text or "")
+        if not text:
             raise ValueError("Le script vocal est vide — impossible de synthétiser la voix.")
 
         # « Auto » ElevenLabs : l'IA choisit les voix (narrateur + personnages) et leurs réglages d'après le script et le style
@@ -504,11 +518,7 @@ class VoiceEngine:
             voice = "auto_el"
         if (voice or "").strip() == "auto_el" and cls.get_elevenlabs_key():
             cast = cls._cast_voices(text, segments, style_hint, voices_hint)
-            free_note = cls._free_tier_foreign_note(cast)
-            if free_note:
-                # compte ElevenLabs gratuit sans voix française utilisable : voix française gratuite plutôt qu'un accent
-                cast, voice, voice_settings = None, "auto_gemini", None
-            elif cast:
+            if cast:
                 voice = "el:" + cast["narrator"]["voice_id"]
                 voice_settings = cast["narrator"].get("settings")
 
