@@ -603,26 +603,39 @@ class VoiceEngine:
             try:
                 cls._generate_elevenlabs(text, audio_mp3, el_key, voice_id, el_model, settings=el_settings)
             except Exception as e:
-                print(f"ElevenLabs indisponible ({e}) — bascule vers Gemini 3.8 TTS / Edge-TTS.")
                 fallback_note = cls._el_fallback_note(e, (cast or {}).get("narrator", {}).get("name") or voice_id)
+                el_recovered = False
                 if "offre ElevenLabs payante" in fallback_note:
                     try:
                         from core import voice_casting
                         voice_casting.mark_voice_paid_only(voice_id)
                     except Exception:
                         pass
-                if gem_key:
-                    provider = "gemini_tts"
-                    raw_audio_in = target_dir / "speech_raw.wav"
-                    try:
-                        cls._generate_gemini_tts(text, auto_profile["gemini_voice"], raw_audio_in, gem_key, style_prompt=style_prompt)
-                    except Exception:
+                    premade_id = (el_cfg.get("default_voice_id") or "TX3LPaxmHKxFdv7VOQHJ").strip()
+                    if not premade_id or premade_id == voice_id:
+                        premade_id = "TX3LPaxmHKxFdv7VOQHJ"
+                    if premade_id != voice_id:
+                        try:
+                            cls._generate_elevenlabs(text, audio_mp3, el_key, premade_id, el_model, settings=el_settings)
+                            el_recovered = True
+                            fallback_note = ""
+                            print(f"Voix bibliothèque ElevenLabs refusée en gratuit ({voice_id}) — bascule automatique sur la voix ElevenLabs incluse ({premade_id}).")
+                        except Exception as e2:
+                            print(f"Voix ElevenLabs incluse indisponible ({e2}) — bascule vers Gemini / Edge-TTS.")
+                if not el_recovered:
+                    print(f"ElevenLabs indisponible ({e}) — bascule vers Gemini 3.8 TTS / Edge-TTS.")
+                    if gem_key:
+                        provider = "gemini_tts"
+                        raw_audio_in = target_dir / "speech_raw.wav"
+                        try:
+                            cls._generate_gemini_tts(text, auto_profile["gemini_voice"], raw_audio_in, gem_key, style_prompt=style_prompt)
+                        except Exception:
+                            provider = "edge_tts"
+                            raw_audio_in = audio_mp3
+                            cls._generate_edge_tts(text, DEFAULT_TTS_VOICE, audio_mp3, srt_path)
+                    else:
                         provider = "edge_tts"
-                        raw_audio_in = audio_mp3
                         cls._generate_edge_tts(text, DEFAULT_TTS_VOICE, audio_mp3, srt_path)
-                else:
-                    provider = "edge_tts"
-                    cls._generate_edge_tts(text, DEFAULT_TTS_VOICE, audio_mp3, srt_path)
         elif provider == "gemini_tts" and gem_key:
             gem_voice = chosen_voice or auto_profile["gemini_voice"]
             raw_audio_in = target_dir / "speech_raw.wav"
