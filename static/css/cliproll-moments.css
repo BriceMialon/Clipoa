@@ -63,6 +63,9 @@
   transition: transform .2s cubic-bezier(.3,1.4,.5,1), background .25s, color .25s;
 }
 .cr-hold[data-holding] { transform: scale(.965); }
+/* Bouton grisé mais encore cliquable : l'appui explique ce qui manque. */
+.btn[aria-disabled="true"] { opacity: .5; cursor: not-allowed; }
+.cr-hold[aria-disabled="true"][data-holding] { transform: none; }
 .cr-hold-fill {
   position: absolute; inset: 0; z-index: -1; pointer-events: none;
   transform: scaleX(0); transform-origin: left center;

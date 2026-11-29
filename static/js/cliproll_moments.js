@@ -105,6 +105,11 @@
 
     function start() {
       if (btn.disabled || finished) return;
+      // Bouton grisé (aria-disabled) : on n'arme pas, on explique pourquoi.
+      if (btn.getAttribute('aria-disabled') === 'true') {
+        if (opts.onBlocked) opts.onBlocked();
+        return;
+      }
       if (anim && anim.playbackRate > 0) return;
       started = performance.now();
       btn.setAttribute('data-holding', '');
@@ -262,6 +267,7 @@
     btn.setAttribute('aria-description', opts.hint || 'Maintenir enfoncé pour confirmer');
     attachHold(btn, {
       onDone: onConfirm,
+      onBlocked: opts.onBlocked || (() => { if (typeof window.toast === 'function') window.toast(btn.title || 'Ce bouton n\'est pas encore disponible.'); }),
       onShort: () => { if (typeof window.toast === 'function') window.toast(opts.hint || 'Maintiens le bouton enfoncé pour confirmer.'); },
     });
   }
