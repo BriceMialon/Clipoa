@@ -32,6 +32,12 @@ class TestJob(unittest.TestCase):
         self.assertEqual(job["shots"][1]["show"]["text"], "NON")
         self.assertEqual(job["words"], [[1.0, 1.4]])
 
+    def test_spoken_text_not_repeated(self):
+        said = f3.build_job(SPEC, [{"start": 0, "end": 4}, {"start": 4, "end": 8}], [{"start": 5.0, "end": 5.3, "word": "Non !"}], 8)
+        self.assertIsNone(said["shots"][1]["show"])            # déjà dans les sous-titres
+        silent = f3.build_job(SPEC, [{"start": 0, "end": 4}, {"start": 4, "end": 8}], [{"start": 1.0, "end": 1.3, "word": "non"}], 8)
+        self.assertEqual(silent["shots"][1]["show"]["text"], "NON")
+
     def test_private_keys_not_sent(self):
         job = f3.build_job(SPEC, [], None, 5)
         self.assertNotIn("_source", job["spec"])

@@ -69,8 +69,8 @@ const SUN_DIR = B(0.45, -0.55, 0.75).normalize();
 const AMB = {
   day: { hemi: ['#ffffff', 1.05], sun: ['#fff3e0', 2.5], exp: 1.0 },
   sunset: { hemi: ['#ffe0c8', 0.85], sun: ['#ffb070', 2.3], exp: 1.03 },
-  night: { hemi: ['#7085c0', 0.7], sun: ['#a8bcff', 0.7], exp: 1.1 },
-  indoor: { hemi: ['#fff1e0', 1.0], sun: ['#fff3e0', 1.2], exp: 1.0 },   // lumières allumées dedans, même la nuit
+  night: { hemi: ['#7d92cc', 0.95], sun: ['#b4c6ff', 0.8], exp: 1.15 },
+  indoor: { hemi: ['#fff1e0', 0.8], sun: ['#fff3e0', 0.6], exp: 1.0 },   // lumières allumées dedans, même la nuit
 };
 function ambiance(tod) {
   const a = AMB[tod] || AMB.day;
@@ -105,7 +105,7 @@ if (NIGHT || new THREE.Color(SKY_SAFE()).getHSL({}).l < 0.25) {
   for (let i = 0; i < n; i++) { const a = rnd() * Math.PI * 2, e = 0.12 + rnd() * 1.3, r = 380; pos[i * 3] = Math.cos(a) * Math.cos(e) * r; pos[i * 3 + 1] = Math.sin(e) * r; pos[i * 3 + 2] = Math.sin(a) * Math.cos(e) * r; }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   const stars = new THREE.Points(g, new THREE.PointsMaterial({ color: '#fff8e0', size: 2.2, sizeAttenuation: false, fog: false }));
-  stars.frustumCulled = false; scene.add(stars);
+  stars.frustumCulled = false; scene.add(stars); SKYM.stars = stars;
 }
 scene.fog = new THREE.Fog(SKYM.hor, 45, 260);
 ambiance(TOD);
@@ -275,6 +275,7 @@ function glbInstance(rel, height) {
 }
 
 const BIG = new Set(['house', 'townhall', 'castle', 'mountain', 'tower', 'market', 'gate', 'stage', 'bus']);
+const SIGNS = new Set(['sign', 'price_sign', 'stock_screen', 'subscribe']);
 const SMALL = new Set(['coins', 'mug', 'plate', 'pancakes', 'star', 'moon', 'box', 'subscribe', 'snowman', 'monitor', 'tv', 'frame', 'mirror']);
 
 function procProp(kind, color, text) {
@@ -387,7 +388,7 @@ function buildLocation(L, i) {
     g.add(box(18, 0.3, 13, '#' + new THREE.Color(wall).lerp(new THREE.Color('#ffffff'), 0.5).getHexString(), 0, 8, -2.5));
     g.add(box(18, 1.0, 0.32, '#' + new THREE.Color(wall).multiplyScalar(0.85).getHexString(), 0, 0, -7.82));
     g.add(box(18, 0.25, 0.32, '#ffffff', 0, 0, -7.82));
-    const lamp = new THREE.PointLight('#ffd9a0', NIGHT ? 26 : 10, 22, 1.6);
+    const lamp = new THREE.PointLight('#ffd9a0', NIGHT ? 14 : 6, 22, 1.6);
     lamp.position.set(0, 5, -1.5);
     g.add(lamp);
     for (const x of [-5.5, -2.8, 2.8, 5.5, 0]) slotsMid.push([x, -6.9, 0]);
@@ -438,8 +439,8 @@ function buildLocation(L, i) {
     const t = tops[k % tops.length];
     if (!t) return;
     const o = makeProp(p.kind, p.color, p.text);
-    o.scale.multiplyScalar(p.kind === 'monitor' ? 1 : 0.8);
-    o.position.set(t.x + (t.n % 3 - 1) * 0.6, t.y, t.z + 0.1);
+    o.scale.multiplyScalar(p.kind === 'monitor' ? 1 : (p.kind === 'mug' ? 0.55 : 0.7));
+    o.position.set(t.x + (t.n % 3 - 1) * 0.9, t.y, t.z + (p.kind === 'monitor' ? -0.15 : 0.2));
     t.n++;
     g.add(o);
   });
@@ -624,6 +625,7 @@ function ellipse(g, M, x, y, rx, ry, fill, ink, line, a0 = 0, a1 = Math.PI * 2) 
 function build2D(c, idx) {
   const stick = STYLE === 'paper2d';
   const ink = stick ? '#1e1a33' : '#2b2233', L = stick ? 0.05 : 0.028;
+  const RIM = stick && NIGHT ? '#dfe6ff' : null;   // nuit : liseré clair, sinon bras et jambes noirs invisibles
   const shirt = hex(c.shirt, pick(['#3d61a0', '#e8553d', '#f2b134', '#5bb37a', '#e86fa3']));
   const pants = hex(c.pants, '#2f3550');
   const skin = stick ? '#ffffff' : hex(c.skin, SKINS[idx % SKINS.length]);
@@ -635,7 +637,7 @@ function build2D(c, idx) {
   const legs = [-1, 1].map((sx) => {
     const pv = new THREE.Object3D(); pv.position.set(sx * (stick ? 0.11 : 0.16), stick ? 1.0 : 0.95, 0); body.add(pv);
     pv.add(drawnPlane(0.6, 1.15, 0.3, 1.1, (g, M) => {
-      if (stick) { capsule(g, M, 0, 0, sx * 0.03, -0.9, 0.034, ink); ellipse(g, M, sx * 0.09, -0.94, 0.11, 0.05, ink); }
+      if (stick) { if (RIM) capsule(g, M, 0, 0, sx * 0.03, -0.9, 0.06, RIM); capsule(g, M, 0, 0, sx * 0.03, -0.9, 0.034, ink); ellipse(g, M, sx * 0.09, -0.94, 0.11, 0.05, ink); }
       else { capsule(g, M, 0, 0, 0, -0.82, 0.12, pants, ink, L); ellipse(g, M, sx * 0.06, -0.9, 0.16, 0.08, '#3a2c2a', ink, L); }
     }, 1, id + 'leg' + sx));
     return pv;
@@ -649,7 +651,7 @@ function build2D(c, idx) {
   const arms = [-1, 1].map((sx) => {
     const pv = new THREE.Object3D(); pv.position.set(sx * (stick ? 0.22 : 0.33), stick ? 1.72 : 1.7, 0); body.add(pv);
     pv.add(drawnPlane(0.7, 1.0, 0.35, 0.92, (g, M) => {
-      if (stick) { capsule(g, M, 0, 0, sx * 0.17, -0.7, 0.032, ink); ellipse(g, M, sx * 0.18, -0.74, 0.06, 0.06, ink); }
+      if (stick) { if (RIM) capsule(g, M, 0, 0, sx * 0.17, -0.7, 0.058, RIM); capsule(g, M, 0, 0, sx * 0.17, -0.7, 0.032, ink); ellipse(g, M, sx * 0.18, -0.74, 0.06, 0.06, ink); }
       else { capsule(g, M, 0, 0, sx * 0.1, -0.62, 0.1, shirt, ink, L); ellipse(g, M, sx * 0.11, -0.72, 0.09, 0.09, skin, ink, L); }
     }, 3, id + 'arm' + sx));
     return pv;
@@ -659,7 +661,7 @@ function build2D(c, idx) {
   const headTex = (emotion, variant) => {
     const key = id + 'head' + emotion + variant;
     if (DRAWN.has(key)) return DRAWN.get(key);
-    const cv = document.createElement('canvas'), W = 1.8, H = 2.1; cv.width = W * PX; cv.height = H * PX;
+    const cv = document.createElement('canvas'), W = 1.8, H = 2.6; cv.width = W * PX; cv.height = H * PX;
     const g = cv.getContext('2d'), M = (x, y) => [(x + W / 2) * PX, (H / 2 - y) * PX];
     if (!stick && hairCol && c.hair_style === 'long') { capsule(g, M, -rx + 0.05, 0.1, -rx + 0.1, -0.55, 0.13, hairCol, ink, L); capsule(g, M, rx - 0.05, 0.1, rx - 0.1, -0.55, 0.13, hairCol, ink, L); }
     ellipse(g, M, 0, 0, rx, ry, skin, ink, stick ? 0.06 : L);
@@ -676,12 +678,12 @@ function build2D(c, idx) {
       g.fillStyle = ink; g.fillRect(bx - L * PX, bty - L * PX, (rx * 2 + 0.16 + 2 * L) * PX, (bh + 2 * L) * PX);
       g.fillStyle = new THREE.Color(hat).multiplyScalar(0.82).getStyle(); g.fillRect(bx, bty, (rx * 2 + 0.16) * PX, bh * PX);
     }
-    if (c.accessory === 'glasses') for (const sx of [-1, 1]) { g.strokeStyle = ink; g.lineWidth = 0.03 * PX; const [gx, gy] = M(sx * 0.2, 0.05); g.beginPath(); g.arc(gx, gy, 0.15 * PX, 0, 7); g.stroke(); }
+    if (c.accessory === 'glasses') for (const sx of [-1, 1]) { g.strokeStyle = ink; g.lineWidth = 0.03 * PX; const [gx, gy] = M(sx * rx * 0.36, (hat ? -0.13 : -0.05) + ry * 0.12); g.beginPath(); g.arc(gx, gy, 0.15 * PX, 0, 7); g.stroke(); }
     const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
     DRAWN.set(key, t);
     return t;
   };
-  const head = new THREE.Mesh(new THREE.PlaneGeometry(1.8, 2.1), new THREE.MeshBasicMaterial({ map: headTex('neutral', ''), transparent: true, alphaTest: 0.3, fog: false }));
+  const head = new THREE.Mesh(new THREE.PlaneGeometry(1.8, 2.6), new THREE.MeshBasicMaterial({ map: headTex('neutral', ''), transparent: true, alphaTest: 0.3, fog: false }));
   head.position.set(0, hy, 0.06); head.userData.noInk = true;
   body.add(head);
   return { root, parts: { armL: arms[0], armR: arms[1], legL: legs[0], legR: legs[1], head, face: head, faceTex: headTex, flat: true } };
@@ -726,7 +728,7 @@ function makeShow(sh, idx) {
   const o = inkOutline(makeProp(sh.kind, sh.color, sh.text));
   o.visible = false;
   scene.add(o);
-  return { obj: o, text: false, big: BIG.has(sh.kind), small: SMALL.has(sh.kind), side: idx % 2 ? -1 : 1 };
+  return { obj: o, text: false, big: BIG.has(sh.kind), small: SMALL.has(sh.kind), sign: SIGNS.has(sh.kind), side: idx % 2 ? -1 : 1 };
 }
 
 // ---------------------------------------------------------------- météo
@@ -773,7 +775,7 @@ if (STYLE === 'paper2d') Object.assign(CAM_OFF, {   // caméra à hauteur d'yeux
 const CAM_MAP = STYLE === 'explainer2d' ? { drone: 'wide', high: 'wide', back: 'medium', pov: 'medium', low: 'medium', tilt: 'wide' } : (TWO_D ? { back: 'medium' } : {});
 function camPose(S, u) {
   const off = CAM_OFF[S.cam], e = ease(u), f = S.pos[0] || new THREE.Vector3(S.loc.x, 0, -2);
-  return { pos: f.clone().add(B(...off[0]).lerp(B(...off[1]), e)), aim: new THREE.Vector3(f.x, off[2], f.z) };
+  return { pos: f.clone().add(B(...off[0]).lerp(B(...off[1]), e)), aim: new THREE.Vector3(f.x, off[2] - (S.cam === 'close' ? 0.35 : (S.cam === 'face' ? 0.18 : 0)), f.z) };
 }
 const CHAR_SPOT = [[0.0, 2.0], [-1.8, 2.8], [1.8, 2.8], [-3.2, 3.6], [3.2, 3.6]];
 
@@ -886,7 +888,7 @@ function renderAt(t) {
         if (ch.parts.flat) ch.root.rotation.z = 1.3 * ease(clamp(lt / 0.6, 0, 1));
         else ch.root.rotation.x = -1.4 * ease(clamp(lt / 0.6, 0, 1));
       } else if (act === 'sit') {
-        if (ch.parts.flat) { p.y -= 0.3; ll = lr = -0.25; } else { p.y -= 0.5; ll = lr = -1.4; }
+        if (ch.parts.flat) { ll = lr = -0.25; } else { p.y -= 0.5; ll = lr = -1.4; }
       } else {
         al = Math.sin(t * 2.2 + ph) * 0.12 - 0.04; ar = -Math.sin(t * 1.9 + ph) * 0.08;
       }
@@ -911,6 +913,7 @@ function renderAt(t) {
   pose.pos.x += Math.sin(t * 1.3) * 0.03; pose.pos.y += Math.sin(t * 1.7 + 1) * 0.02;
   cam.position.copy(pose.pos);
   cam.lookAt(pose.aim);
+  SKYM.mesh.position.copy(cam.position); if (SKYM.stars) SKYM.stars.position.copy(cam.position);
   cam.fov = BASE_FOV * (glide ? 1 : 1 + 0.05 * (1 - ease(clamp(lt / 0.22, 0, 1))));   // petit « punch » à chaque coupe
   cam.updateProjectionMatrix();
   // découpes 2D : toujours face caméra (rotation autour de l'axe vertical seulement)
@@ -931,7 +934,7 @@ function renderAt(t) {
       o.position.y = 1.25 + Math.sin(lt * 3) * 0.01;
     } else {
       // à côté du perso (gros décor : derrière lui, sinon il le cache)
-      const dx = S.show.side * (S.show.big ? 2.4 : 1.9), dz = S.show.big ? -2.6 : 0.6;
+      const dx = S.show.side * (S.show.big ? 2.4 : (S.show.sign ? 1.3 : 1.9)), dz = S.show.big ? -2.6 : (S.show.sign ? -1.4 : 0.6);
       o.position.set(focusPos.x + dx, S.show.small ? 1.1 + Math.sin(lt * 2.5) * 0.08 : 0, focusPos.z + dz);
       o.rotation.y = S.show.small ? lt * 1.2 : 0;
       o.scale.setScalar(Math.max(0.001, pop));

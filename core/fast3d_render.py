@@ -96,6 +96,7 @@ def build_job(spec: Dict[str, Any], timed_shots: List[Dict[str, Any]], words: Op
                       "action": sp.get("action", "idle"), "emotion": sp.get("emotion", "neutral"), "show": sp.get("show")})
     if not shots:
         shots = [{"start": 0.0, "end": dur, "camera": "wide", "action": "idle", "emotion": "neutral", "others": []}]
+    _drop_spoken_text(shots, words)
     spoken = []
     for wd in words or []:
         try:
@@ -107,6 +108,25 @@ def build_job(spec: Dict[str, Any], timed_shots: List[Dict[str, Any]], words: Op
     return {"w": int(w), "h": int(h), "fps": int(fps), "duration": round(dur, 3), "frames": max(1, int(round(dur * fps))),
             "ao": bool(ao) and style == "roblox", "seed": 7,   # occlusion ambiante : seulement le Roblox (aplats et cel-shading n'en ont pas besoin)
             "style": style if style in STYLES else "roblox", "spec": clean, "shots": shots, "words": spoken}
+
+
+def _drop_spoken_text(shots: List[Dict[str, Any]], words: Optional[List[Dict[str, Any]]]) -> None:
+    """Retire le mot affiché en 3D quand la voix le dit pendant le plan : les sous-titres et les cartons le montrent déjà."""
+    from core.production_method import norm_word
+    for sh in shots:
+        show = sh.get("show")
+        if not isinstance(show, dict) or show.get("kind") != "text":
+            continue
+        want = {norm_word(t) for t in str(show.get("text") or "").split()} - {""}
+        said = set()
+        for wd in words or []:
+            try:
+                if sh["start"] - 0.4 <= float(wd.get("start", -1)) <= sh["end"] + 0.4:
+                    said.add(norm_word(wd.get("word", "")))
+            except (TypeError, ValueError, AttributeError):
+                continue
+        if want and want <= said:
+            sh["show"] = None
 
 
 # ---------------------------------------------------------------- petit serveur local (fichiers du moteur, kit GLB, travail)
