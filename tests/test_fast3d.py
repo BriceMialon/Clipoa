@@ -63,10 +63,18 @@ class TestServer(unittest.TestCase):
 
 
 class TestChoice(unittest.TestCase):
-    def test_only_roblox_hq(self):
-        self.assertTrue(f3.wants("roblox", "hq"))
-        self.assertFalse(f3.wants("roblox", "fast"))
-        self.assertFalse(f3.wants("paper2d", "hq"))
+    def test_all_blender_styles(self):
+        for st in ("roblox", "paper2d", "explainer2d", "flat_vector"):
+            self.assertTrue(f3.wants(st, "hq"), st)
+            self.assertTrue(f3.wants(st, "fast"), st)
+        for st in ("toon_svg", "geo_map", "cine3d", "custom"):
+            self.assertFalse(f3.wants(st, "hq"), st)
+
+    def test_quality_settings(self):
+        self.assertEqual((f3.settings_for("hq")["w"], f3.settings_for("hq")["ao"]), (720, True))
+        self.assertEqual((f3.settings_for("fast")["w"], f3.settings_for("fast")["ao"]), (540, False))
+        self.assertFalse(f3.build_job(SPEC, [], None, 5, style="explainer2d")["ao"])   # aplats : pas d'occlusion
+        self.assertEqual(f3.build_job(SPEC, [], None, 5, style="???")["style"], "roblox")
 
     def test_can_be_disabled(self):
         with mock.patch.dict(os.environ, {"CLIPOA_FAST3D": "0"}):
@@ -87,7 +95,7 @@ class TestChoice(unittest.TestCase):
         with mock.patch.object(f3, "is_available", return_value=True), \
                 mock.patch.object(f3, "render", return_value={"path": "/x.mp4", "frames": 1, "seconds": 1}):
             self.assertEqual(P._render_fast3d("s", SPEC, {"shots": []}, [], 10, Path("."), "roblox", "hq", prog), "/x.mp4")
-            self.assertIsNone(P._render_fast3d("s", SPEC, {"shots": []}, [], 10, Path("."), "paper2d", "hq", prog))
+            self.assertIsNone(P._render_fast3d("s", SPEC, {"shots": []}, [], 10, Path("."), "toon_svg", "hq", prog))
 
 
 class TestEngineContract(unittest.TestCase):

@@ -17,6 +17,12 @@ const SPEC = JOB.spec || {};
 const SHOTS = JOB.shots || [];
 const WORDS = JOB.words || [];
 const WARN = [];
+// styles : roblox (GLB 3D) · paper2d = Stickman (persos 2D, décor cerné d'encre, caméra continue)
+// explainer2d = Explainer 2D (aplats pastel vus de face) · flat_vector = Fête en folie (aplats ultra saturés)
+const STYLE = ['roblox', 'paper2d', 'explainer2d', 'flat_vector'].includes(JOB.style) ? JOB.style : 'roblox';
+const FLAT = STYLE === 'explainer2d' || STYLE === 'flat_vector';
+const TWO_D = STYLE !== 'roblox';
+const INKED = STYLE === 'paper2d';
 
 let _seed = JOB.seed || 7;
 const rnd = () => { _seed = (_seed * 16807) % 2147483647; return (_seed - 1) / 2147483646; };
@@ -33,8 +39,8 @@ renderer.setPixelRatio(1);
 renderer.setSize(WW, HH);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.NeutralToneMapping;
-renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.enabled = !FLAT;
+renderer.shadowMap.type = THREE.PCFShadowMap;
 document.body.appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
@@ -93,8 +99,32 @@ ambiance(TOD);
 const _mats = new Map();
 function mat(color, opts = {}) {
   const key = color + JSON.stringify(opts);
-  if (!_mats.has(key)) _mats.set(key, new THREE.MeshStandardMaterial({ color, roughness: 0.62, metalness: 0.0, ...opts }));
+  if (!_mats.has(key)) _mats.set(key, styledMat(color, opts));
   return _mats.get(key);
+}
+// aplats (Explainer, Fête en folie) : couleur pure sans lumière ; Stickman : ombrage en 3 tons façon dessin animé
+const TOON_GRAD = (() => { const d = new Uint8Array([90, 170, 255]); const t = new THREE.DataTexture(d, 3, 1, THREE.RedFormat); t.minFilter = t.magFilter = THREE.NearestFilter; t.needsUpdate = true; return t; })();
+function styledMat(color, opts = {}, map = null) {
+  if (FLAT) {
+    const c = new THREE.Color(opts.emissive && opts.emissiveIntensity > 1 ? opts.emissive : color);
+    return new THREE.MeshBasicMaterial({ color: c, map, transparent: !!(map && opts.transparent), alphaTest: map ? 0.35 : 0 });
+  }
+  if (INKED) return new THREE.MeshToonMaterial({ color, map, gradientMap: TOON_GRAD, emissive: opts.emissive || '#000000', emissiveIntensity: opts.emissiveIntensity || 0, alphaTest: map ? 0.35 : 0 });
+  return new THREE.MeshStandardMaterial({ color, map, roughness: 0.62, metalness: 0.0, ...opts });
+}
+// Stickman : contour encre épais autour du décor (coque gonflée le long des normales, faces arrière)
+const INK_HULL = new THREE.ShaderMaterial({
+  side: THREE.BackSide, uniforms: { col: { value: new THREE.Color('#1e1a33') }, th: { value: 0.026 } },
+  // contour d'épaisseur constante à l'écran : la coque est poussée dans l'espace de l'image, pas du monde
+  vertexShader: 'uniform float th; void main(){ vec4 p = projectionMatrix * modelViewMatrix * vec4(position, 1.0); vec3 n = normalize(normalMatrix * normal); vec2 d = (projectionMatrix * vec4(n, 0.0)).xy; if (length(d) > 1e-5) p.xy += normalize(d) * th * p.w * vec2(1.0, ' + (WW / HH).toFixed(4) + '); gl_Position = p; }',
+  fragmentShader: 'uniform vec3 col; void main(){ gl_FragColor = vec4(col, 1.0); }',
+});
+function inkOutline(root) {
+  if (!INKED) return root;
+  const meshes = [];
+  root.traverse((m) => { if (m.isMesh && !m.userData.noInk && m.geometry && m.geometry.attributes.normal) meshes.push(m); });
+  for (const m of meshes) { const h = new THREE.Mesh(m.geometry, INK_HULL); h.userData.noInk = true; h.castShadow = false; m.add(h); }
+  return root;
 }
 function shadowed(o) { o.traverse((m) => { if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; } }); return o; }
 function box(w, h, d, color, x = 0, y = 0, z = 0, opts) {
@@ -185,6 +215,10 @@ async function loadGlb(rel) {
       if (m.isMesh) {
         m.castShadow = true; m.receiveShadow = true;
         for (const mm of [].concat(m.material)) if (mm && mm.map) { mm.alphaTest = Math.max(mm.alphaTest || 0, 0.35); mm.transparent = false; }
+        if (TWO_D) {
+          const conv = (mm) => (mm && mm.color ? styledMat(mm.color, {}, mm.map || null) : mm);
+          m.material = Array.isArray(m.material) ? m.material.map(conv) : conv(m.material);
+        }
       }
     });
     v = { scene: root, height: Math.max(0.01, bb.max.y - bb.min.y), minY: bb.min.y };
@@ -362,6 +396,19 @@ function buildLocation(L, i) {
   const tod = L.time_of_day || TOD;
   if (tod === 'night' || NIGHT) for (const p of lamps) { const l = new THREE.PointLight('#ffc98a', 18, 14, 1.6); l.position.copy(p); g.add(l); LAMP_LIGHTS.push(l); }
   if (L.type === 'space') { g.remove(floor); }
+  if (FLAT && !indoor && L.type !== 'space') {
+    // décor d'illustration : collines arrondies et soleil (Explainer), tours néon au loin (Fête en folie)
+    const hc = new THREE.Color(groundCol);
+    for (let k = 0; k < 5; k++) {
+      const h = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 12), styledMat(hc.clone().offsetHSL(0, 0, (k % 2 ? 0.06 : -0.05))));
+      h.scale.set(22 + rnd() * 14, 7 + rnd() * 6, 10); h.position.set((k - 2) * 26 + (rnd() - 0.5) * 8, -1, -48 - k * 3);
+      g.add(h);
+    }
+    if (STYLE === 'explainer2d') { const sunD = new THREE.Mesh(new THREE.CircleGeometry(5, 32), new THREE.MeshBasicMaterial({ color: '#fff2b0', fog: false })); sunD.position.set(14, 30, -90); g.add(sunD); }
+    else for (let k = 0; k < 9; k++) { const tw = procProp('tower', pick(['#7b2ff7', '#f72fb3', '#2fd0f7', '#3df78a', '#f7c22f'])); tw.position.set((k - 4) * 9, 0, -38 - rnd() * 8); tw.scale.y = 1.4 + rnd(); g.add(tw); }
+  }
+  floor.userData.noInk = true;
+  inkOutline(g);
   LOCS.set(L.id, { group: g, x: ox, indoor, tod, type: L.type, spots: new Map() });
 }
 
@@ -372,13 +419,20 @@ function faceTexture(emotion, variant) {
   const key = emotion + ':' + variant;
   if (FACE_TEX.has(key)) return FACE_TEX.get(key);
   const S = 256, c = document.createElement('canvas'); c.width = c.height = S;
-  const x = c.getContext('2d');
-  const P = (u, v) => [(0.5 + u) * S, (0.5 - v) * S];   // repère du visage : u, v dans [-0.5, 0.5]
+  drawFace(c.getContext('2d'), S / 2, S / 2, S, emotion, variant);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  FACE_TEX.set(key, t);
+  return t;
+}
+// visage dessiné dans un carré de côté S centré sur (cx, cy) ; dots = yeux « points » du Stickman
+function drawFace(x, cx, cy, S, emotion, variant, dots = false) {
+  const P = (u, v) => [cx + u * S, cy - v * S];   // repère du visage : u, v dans [-0.5, 0.5]
   const oval = (u, v, ru, rv, col) => { const [px, py] = P(u, v); x.fillStyle = col; x.beginPath(); x.ellipse(px, py, ru * S, rv * S, 0, 0, Math.PI * 2); x.fill(); };
   const seg = (u0, v0, u1, v1, w, col) => { x.strokeStyle = col; x.lineWidth = w * S; x.lineCap = 'round'; x.beginPath(); x.moveTo(...P(u0, v0)); x.lineTo(...P(u1, v1)); x.stroke(); };
   const arc = (u, v, hw, depth, w, col) => { x.strokeStyle = col; x.lineWidth = w * S; x.lineCap = 'round'; x.beginPath(); x.moveTo(...P(u - hw, v)); x.quadraticCurveTo(...P(u, v + depth * 2), ...P(u + hw, v)); x.stroke(); };
   const big = emotion === 'surprised' || emotion === 'scared';
-  const ex = 0.2, ez = 0.06, er = [0.075 * (big ? 1.35 : 1), 0.1 * (big ? 1.35 : 1)];
+  const ex = 0.2, ez = 0.06, er = [0.075 * (big ? 1.35 : 1) * (dots ? 0.75 : 1), 0.1 * (big ? 1.35 : 1) * (dots ? 0.75 : 1)];
   for (const sx of [-1, 1]) {
     if (variant === 'blink' && emotion !== 'happy') seg(sx * ex - er[0], ez, sx * ex + er[0], ez, 0.035, INK);
     else if (emotion === 'happy') arc(sx * ex, ez + 0.02, er[0], 0.05, 0.035, INK);
@@ -400,10 +454,6 @@ function faceTexture(emotion, variant) {
   else if (emotion === 'angry') arc(0, mz - 0.03, 0.12, 0.03, 0.035, INK);
   else if (emotion === 'smirk') { seg(-0.12, mz, 0.05, mz, 0.032, INK); seg(0.05, mz, 0.15, mz + 0.05, 0.032, INK); }
   else arc(0, mz, 0.11, -0.03, 0.03, INK);
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  FACE_TEX.set(key, t);
-  return t;
 }
 
 // ---------------------------------------------------------------- personnages (modèles GLB articulés, sinon avatar en blocs)
@@ -482,12 +532,111 @@ function blockAvatar(c) {
   parts.face = facePlane(head, new THREE.Vector3(0, 2.6, 0.372), 0.68, 0.68);
   return { root, parts };
 }
+// ---------------------------------------------------------------- personnages 2D (Stickman, Explainer, Fête en folie)
+// Découpes papier toujours tournées vers la caméra : chaque morceau est un plan dessiné (contour encre), bras et jambes articulés.
+const PX = 220;   // pixels par mètre des dessins
+const SKINS = ['#f6d3b3', '#e8b48f', '#c98d63', '#8d5a3b', '#f3c9a5'];
+function drawnPlane(w, h, ax, ay, draw, layer, cache) {
+  // plan de w x h mètres ; (ax, ay) = point d'ancrage (pivot) en mètres depuis le coin bas-gauche
+  let tex = cache && DRAWN.get(cache);
+  if (!tex) {
+    const c = document.createElement('canvas'); c.width = Math.ceil(w * PX); c.height = Math.ceil(h * PX);
+    const g = c.getContext('2d');
+    const M = (x, y) => [(x + ax) * PX, (h - (y + ay)) * PX];   // repère local (mètres, origine au pivot) -> pixels
+    draw(g, M);
+    tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+    if (cache) DRAWN.set(cache, tex);
+  }
+  const geo = new THREE.PlaneGeometry(w, h);
+  geo.translate(w / 2 - ax, h / 2 - ay, 0);
+  const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: tex, transparent: true, alphaTest: 0.3, fog: false }));
+  m.position.z = layer * 0.012;
+  m.userData.noInk = true;
+  return m;
+}
+const DRAWN = new Map();
+function capsule(g, M, x0, y0, x1, y1, w, fill, ink, line) {
+  g.lineCap = 'round';
+  if (ink) { g.strokeStyle = ink; g.lineWidth = (w * 2 + line * 2) * PX; g.beginPath(); g.moveTo(...M(x0, y0)); g.lineTo(...M(x1, y1)); g.stroke(); }
+  g.strokeStyle = fill; g.lineWidth = w * 2 * PX; g.beginPath(); g.moveTo(...M(x0, y0)); g.lineTo(...M(x1, y1)); g.stroke();
+}
+function ellipse(g, M, x, y, rx, ry, fill, ink, line, a0 = 0, a1 = Math.PI * 2) {
+  const [px, py] = M(x, y);
+  if (ink) { g.fillStyle = ink; g.beginPath(); g.ellipse(px, py, (rx + line) * PX, (ry + line) * PX, 0, -a1, -a0); g.fill(); }
+  g.fillStyle = fill; g.beginPath(); g.ellipse(px, py, rx * PX, ry * PX, 0, -a1, -a0); g.fill();
+}
+function build2D(c, idx) {
+  const stick = STYLE === 'paper2d';
+  const ink = stick ? '#1e1a33' : '#2b2233', L = stick ? 0.05 : 0.028;
+  const shirt = hex(c.shirt, pick(['#3d61a0', '#e8553d', '#f2b134', '#5bb37a', '#e86fa3']));
+  const pants = hex(c.pants, '#2f3550');
+  const skin = stick ? '#ffffff' : hex(c.skin, SKINS[idx % SKINS.length]);
+  const hat = c.hat && c.hat !== 'none' ? hex(c.hat, null) : null;
+  const hairCol = c.hair_style === 'bald' ? null : hex(c.hair, stick ? null : '#3b2a20');
+  const root = new THREE.Group(); root.rotation.order = 'YXZ';
+  const body = new THREE.Group(); root.add(body);
+  const id = 'c' + idx;
+  const legs = [-1, 1].map((sx) => {
+    const pv = new THREE.Object3D(); pv.position.set(sx * (stick ? 0.11 : 0.16), stick ? 1.0 : 0.95, 0); body.add(pv);
+    pv.add(drawnPlane(0.6, 1.15, 0.3, 1.1, (g, M) => {
+      if (stick) { capsule(g, M, 0, 0, sx * 0.03, -0.9, 0.034, ink); ellipse(g, M, sx * 0.09, -0.94, 0.11, 0.05, ink); }
+      else { capsule(g, M, 0, 0, 0, -0.82, 0.12, pants, ink, L); ellipse(g, M, sx * 0.06, -0.9, 0.16, 0.08, '#3a2c2a', ink, L); }
+    }, 1, id + 'leg' + sx));
+    return pv;
+  });
+  const torso = drawnPlane(1.2, 1.0, 0.6, 0, (g, M) => {
+    if (stick) { if (c.pants) capsule(g, M, 0, 0.04, 0, 0.12, 0.24, pants, ink, L); capsule(g, M, 0, 0.2, 0, 0.62, 0.27, shirt, ink, L); }
+    else capsule(g, M, 0, 0.18, 0, 0.72, 0.3, shirt, ink, L);
+  }, 2, id + 'torso');
+  torso.position.y = stick ? 1.0 : 0.92;
+  body.add(torso);
+  const arms = [-1, 1].map((sx) => {
+    const pv = new THREE.Object3D(); pv.position.set(sx * (stick ? 0.22 : 0.33), stick ? 1.72 : 1.7, 0); body.add(pv);
+    pv.add(drawnPlane(0.7, 1.0, 0.35, 0.92, (g, M) => {
+      if (stick) { capsule(g, M, 0, 0, sx * 0.17, -0.7, 0.032, ink); ellipse(g, M, sx * 0.18, -0.74, 0.06, 0.06, ink); }
+      else { capsule(g, M, 0, 0, sx * 0.1, -0.62, 0.1, shirt, ink, L); ellipse(g, M, sx * 0.11, -0.72, 0.09, 0.09, skin, ink, L); }
+    }, 3, id + 'arm' + sx));
+    return pv;
+  });
+  // tête : un dessin par émotion (yeux, sourcils, bouche qui parle, clignement)
+  const hy = stick ? 2.55 : 2.35, rx = stick ? 0.58 : 0.6, ry = stick ? 0.7 : 0.58;
+  const headTex = (emotion, variant) => {
+    const key = id + 'head' + emotion + variant;
+    if (DRAWN.has(key)) return DRAWN.get(key);
+    const cv = document.createElement('canvas'), W = 1.8, H = 2.1; cv.width = W * PX; cv.height = H * PX;
+    const g = cv.getContext('2d'), M = (x, y) => [(x + W / 2) * PX, (H / 2 - y) * PX];
+    if (!stick && hairCol && c.hair_style === 'long') { capsule(g, M, -rx + 0.05, 0.1, -rx + 0.1, -0.55, 0.13, hairCol, ink, L); capsule(g, M, rx - 0.05, 0.1, rx - 0.1, -0.55, 0.13, hairCol, ink, L); }
+    ellipse(g, M, 0, 0, rx, ry, skin, ink, stick ? 0.06 : L);
+    if (hat) {
+      ellipse(g, M, 0, ry * 0.3, rx + 0.05, ry * 0.82, hat, ink, L, 0.35, Math.PI - 0.35);
+      g.fillStyle = ink; const [bx, by] = M(-rx - 0.08, ry * 0.42); g.fillRect(bx, by, (rx * 2 + 0.16) * PX, 0.2 * PX);
+      g.fillStyle = hat; g.fillRect(bx + L * PX, by + L * PX, (rx * 2 + 0.16 - 2 * L) * PX, (0.2 - 2 * L) * PX);
+      ellipse(g, M, 0, ry * 0.3 + ry * 0.82 + 0.08, 0.11, 0.11, '#ffffff', ink, L);
+    } else if (hairCol) ellipse(g, M, 0, 0, rx + 0.03, ry + 0.03, hairCol, ink, L, 0.55, Math.PI - 0.55);
+    if (!stick) { ellipse(g, M, -rx * 0.62, -ry * 0.25, 0.09, 0.055, '#f59aa0'); ellipse(g, M, rx * 0.62, -ry * 0.25, 0.09, 0.055, '#f59aa0'); }
+    const [fx, fy] = M(0, -0.05);
+    drawFace(g, fx, fy, rx * 1.7 * PX, emotion, variant, stick);
+    if (c.accessory === 'glasses') for (const sx of [-1, 1]) { g.strokeStyle = ink; g.lineWidth = 0.03 * PX; const [gx, gy] = M(sx * 0.2, 0.05); g.beginPath(); g.arc(gx, gy, 0.15 * PX, 0, 7); g.stroke(); }
+    const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+    DRAWN.set(key, t);
+    return t;
+  };
+  const head = new THREE.Mesh(new THREE.PlaneGeometry(1.8, 2.1), new THREE.MeshBasicMaterial({ map: headTex('neutral', ''), transparent: true, alphaTest: 0.3, fog: false }));
+  head.position.set(0, hy, 0.06); head.userData.noInk = true;
+  body.add(head);
+  return { root, parts: { armL: arms[0], armR: arms[1], legL: legs[0], legR: legs[1], head, face: head, faceTex: headTex, flat: true } };
+}
+
 const CHARS = new Map();
-function buildCharacter(c) {
+function buildCharacter(c, idx) {
   const sc = clamp(+c.scale || 1, 0.5, 2.5);
   const rel = CHAR_MODELS[c.model];
   let root = null, parts = null;
-  if (rel && LIB.get(rel)) {
+  if (TWO_D) {
+    const d = build2D(c, idx); root = d.root; parts = d.parts;
+    root.scale.setScalar(sc * (STYLE === 'paper2d' ? 1.0 : 1.12));
+    scene.add(root);
+  } else if (rel && LIB.get(rel)) {
     root = glbInstance(rel, 3.4 * sc);
     scene.add(root);
     parts = rigGlb(root);
@@ -514,7 +663,7 @@ function makeShow(sh, idx) {
     textHolder.add(m);
     return { obj: m, text: true, side: idx % 2 ? -1 : 1 };
   }
-  const o = makeProp(sh.kind, sh.color, sh.text);
+  const o = inkOutline(makeProp(sh.kind, sh.color, sh.text));
   o.visible = false;
   scene.add(o);
   return { obj: o, text: false, big: BIG.has(sh.kind), small: SMALL.has(sh.kind), side: idx % 2 ? -1 : 1 };
@@ -551,6 +700,17 @@ const CAM_OFF = {
   high: [[2.6, -5.5, 8.5], [1.9, -4.6, 7.6], 1.0], low: [[1.1, -4.4, 0.6], [0.7, -4.0, 0.8], 2.5],
   pov: [[2.4, -4.4, 3.0], [1.8, -3.8, 2.9], 1.9], tilt: [[0.0, -9.0, 0.5], [0.0, -9.0, 4.6], 1.3],
 };
+if (STYLE === 'paper2d') Object.assign(CAM_OFF, {   // caméra à hauteur d'yeux, persos grands dans le cadre (kit Blender)
+  wide: [[1.2, -8.0, 2.4], [0.5, -6.8, 2.3], 1.7], medium: [[0.7, -4.6, 2.35], [0.25, -4.0, 2.35], 2.0],
+  close: [[0.25, -2.9, 2.6], [0.08, -2.5, 2.6], 2.4], face: [[0.1, -1.9, 2.6], [0.03, -1.6, 2.6], 2.55],
+  back: [[0.7, -4.6, 2.35], [0.25, -4.0, 2.35], 2.0], low: [[0.9, -3.6, 0.9], [0.5, -3.2, 1.0], 2.2],
+});
+// Explainer : décor vu de face, jamais de plongée ni de vue de dos
+const CAM_MAP = STYLE === 'explainer2d' ? { drone: 'wide', high: 'wide', back: 'medium', pov: 'medium', low: 'medium', tilt: 'wide' } : (TWO_D ? { back: 'medium' } : {});
+function camPose(S, u) {
+  const off = CAM_OFF[S.cam], e = ease(u), f = S.pos[0] || new THREE.Vector3(S.loc.x, 0, -2);
+  return { pos: f.clone().add(B(...off[0]).lerp(B(...off[1]), e)), aim: new THREE.Vector3(f.x, off[2], f.z) };
+}
 const CHAR_SPOT = [[0.0, 2.0], [-1.8, 2.8], [1.8, 2.8], [-3.2, 3.6], [3.2, 3.6]];
 
 // ---------------------------------------------------------------- préparation : chargement des modèles puis construction
@@ -575,7 +735,7 @@ const PLAN = SHOTS.map((s, i) => {
     if (!loc.spots.has(id)) { const sp = CHAR_SPOT[loc.spots.size % CHAR_SPOT.length]; loc.spots.set(id, B(sp[0], sp[1])); }
     return loc.spots.get(id).clone().add(new THREE.Vector3(loc.x, 0, 0));
   });
-  return { ...s, i, loc, who, pos, cam: CAM_OFF[s.camera] ? s.camera : 'medium', show: makeShow(s.show, i) };
+  return { ...s, i, loc, who, pos, cam: CAM_MAP[s.camera] || (CAM_OFF[s.camera] ? s.camera : 'medium'), show: makeShow(s.show, i) };
 });
 
 // ---------------------------------------------------------------- effets (occlusion ambiante + étalonnage)
@@ -615,9 +775,14 @@ let composer = null, gradePass = null;
 // ---------------------------------------------------------------- une image au temps t
 const speaking = (t) => WORDS.some((w) => t >= w[0] && t <= w[1]);
 function shotAt(t) { let k = 0; for (let i = 0; i < PLAN.length; i++) if (PLAN[i].start <= t + 1e-6) k = i; return PLAN[k]; }
-function setFace(ch, emotion, variant) { if (ch.parts.face) { const tx = faceTexture(emotion, variant); if (ch.parts.face.material.map !== tx) { ch.parts.face.material.map = tx; ch.parts.face.material.needsUpdate = true; } } }
+function setFace(ch, emotion, variant) { if (ch.parts.face) { const tx = ch.parts.faceTex ? ch.parts.faceTex(emotion, variant) : faceTexture(emotion, variant); if (ch.parts.face.material.map !== tx) { ch.parts.face.material.map = tx; ch.parts.face.material.needsUpdate = true; } } }
 function limbs(ch, al, ar, ll, lr) {
   const p = ch.parts;
+  if (p.flat) {   // découpe 2D : les membres tournent dans le plan du dessin
+    if (p.armL) p.armL.rotation.z = al * 0.8; if (p.armR) p.armR.rotation.z = -ar * 0.8;
+    if (p.legL) p.legL.rotation.z = ll * 0.5; if (p.legR) p.legR.rotation.z = -lr * 0.5;
+    return;
+  }
   if (p.armL) p.armL.rotation.x = al; if (p.armR) p.armR.rotation.x = ar;
   if (p.legL) p.legL.rotation.x = ll; if (p.legR) p.legR.rotation.x = lr;
 }
@@ -652,13 +817,14 @@ function renderAt(t) {
       } else if (act === 'point') {
         ar = -1.4 * ease(clamp(lt / 0.25, 0, 1));
       } else if (act === 'fall') {
-        ch.root.rotation.x = -1.4 * ease(clamp(lt / 0.6, 0, 1));
+        if (ch.parts.flat) ch.root.rotation.z = 1.3 * ease(clamp(lt / 0.6, 0, 1));
+        else ch.root.rotation.x = -1.4 * ease(clamp(lt / 0.6, 0, 1));
       } else if (act === 'sit') {
         p.y -= 0.5; ll = lr = -1.4;
       } else {
         al = Math.sin(t * 2.2 + ph) * 0.12 - 0.04; ar = -Math.sin(t * 1.9 + ph) * 0.08;
       }
-      if (S.cam === 'back') ch.root.rotation.y = Math.PI;
+      if (S.cam === 'back' && !ch.parts.flat) ch.root.rotation.y = Math.PI;
       const talk = speaking(t) && Math.floor(t * 8) % 2 === 0;
       setFace(ch, S.emotion || 'neutral', talk ? 'talk' : ((t + ch.blinkOff) % 3.2 < 0.12 ? 'blink' : ''));
     } else {
@@ -671,15 +837,21 @@ function renderAt(t) {
     limbs(ch, al, ar, ll, lr);
     ch.root.position.copy(p);
   });
-  // caméra
-  const off = CAM_OFF[S.cam], e = ease(u);
-  const a = B(...off[0]), b = B(...off[1]);
-  const cp = focusPos.clone().add(a.lerp(b, e));
-  cp.x += Math.sin(t * 1.3) * 0.03; cp.y += Math.sin(t * 1.7 + 1) * 0.02;
-  cam.position.copy(cp);
-  cam.lookAt(focusPos.x, off[2], focusPos.z);
-  cam.fov = BASE_FOV * (1 + 0.05 * (1 - ease(clamp(lt / 0.22, 0, 1))));   // petit « punch » à chaque coupe
+  // caméra : Stickman = un seul vol continu (glissé de 0,6 s d'un cadrage à l'autre dans le même lieu), sinon coupe nette
+  let pose = camPose(S, u);
+  const prev = PLAN[S.i - 1];
+  const glide = STYLE === 'paper2d' && prev && prev.loc === S.loc && lt < 0.6;
+  if (glide) { const p0 = camPose(prev, 1), k = ease(lt / 0.6); pose = { pos: p0.pos.lerp(pose.pos, k), aim: p0.aim.lerp(pose.aim, k) }; }
+  pose.pos.x += Math.sin(t * 1.3) * 0.03; pose.pos.y += Math.sin(t * 1.7 + 1) * 0.02;
+  cam.position.copy(pose.pos);
+  cam.lookAt(pose.aim);
+  cam.fov = BASE_FOV * (glide ? 1 : 1 + 0.05 * (1 - ease(clamp(lt / 0.22, 0, 1))));   // petit « punch » à chaque coupe
   cam.updateProjectionMatrix();
+  // découpes 2D : toujours face caméra (rotation autour de l'axe vertical seulement)
+  for (const id of S.who) {
+    const ch = CHARS.get(id);
+    if (ch.parts.flat) ch.root.rotation.y = Math.atan2(cam.position.x - ch.root.position.x, cam.position.z - ch.root.position.z);
+  }
   // ombres centrées sur le plan
   sun.target.position.copy(focusPos);
   sun.position.copy(focusPos).addScaledVector(SUN_DIR, 80);
@@ -707,4 +879,5 @@ window.__info = { shots: PLAN.map((p) => ({ start: p.start, end: p.end, camera: 
 window.__renderFrame = (f) => { renderAt(f / FPS); return renderer.domElement.toDataURL('image/jpeg', 0.92); };
 window.__renderBatch = (a, n) => { const out = []; for (let f = a; f < a + n; f++) { renderAt(f / FPS); out.push(renderer.domElement.toDataURL('image/jpeg', 0.92)); } return out; };
 renderAt(0);
+window.__scene = scene;
 window.__ready = true;

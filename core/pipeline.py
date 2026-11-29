@@ -231,7 +231,7 @@ class ShortCrewPipeline:
 
     @staticmethod
     def _render_fast3d(session_id, spec, plan, words, audio_dur_sec, out_dir, style, quality, prog) -> Optional[str]:
-        """Roblox en Haute qualité : rendu three.js (core/fast3d_render.py) au lieu d'EEVEE, même décor JSON.
+        """Styles Blender : rendu three.js (core/fast3d_render.py) au lieu de Blender, même décor JSON.
         None = passer par Blender (moteur pas encore installé, désactivé ou en échec)."""
         try:
             from core import fast3d_render
@@ -249,7 +249,8 @@ class ShortCrewPipeline:
         try:
             prog(61, f"🧊 [3/4] Rendu 3D rapide ({len(spec.get('locations') or [])} lieux, {len(plan.get('shots') or [])} plans)…")
             r = fast3d_render.render(spec, plan.get("shots") or [], words, audio_dur_sec,
-                                     str(out_dir / f"{session_id}_fast3d_bg.mp4"), progress=_f3)
+                                     str(out_dir / f"{session_id}_fast3d_bg.mp4"), style=style, progress=_f3,
+                                     **fast3d_render.settings_for(quality))
             print(f"✅ Rendu 3D rapide : {r['frames']} images en {r['seconds']} s {r.get('warnings') or ''}")
             return r["path"]
         except Exception as e:

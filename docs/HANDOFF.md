@@ -15,11 +15,11 @@ Modèle :
 
 ---
 
-## 2026-11-29 14:00 — Claude — Rendu 3D rapide three.js (Roblox Haute qualité)
+## 2026-11-29 14:40 — Claude — Rendu 3D rapide three.js (tous les styles Blender)
 - Branche / PR : claude/project-thread-r8xpaq (brouillon)
-- En cours : nouveau moteur `core/fast3d_render.py` + `core/fast3d/scene.js` qui remplace EEVEE pour Roblox en Haute qualité (même décor JSON, GLB du kit, repli Blender). Voir HISTORIQUE.
+- En cours : nouveau moteur `core/fast3d_render.py` + `core/fast3d/scene.js` qui remplace Blender pour Roblox, Stickman, Explainer et Fête en folie (même décor JSON, GLB du kit, repli Blender). Voir HISTORIQUE.
 - Fichiers touchés : core/fast3d/*, core/fast3d_render.py, core/pipeline.py (`_render_fast3d`), tests/test_fast3d.py, docs
-- Prochaine étape : une fabrication Roblox réelle sur le Mac pour mesurer le temps et juger l'image face à EEVEE ; ensuite éventuellement Stickman.
+- Prochaine étape : fabrications réelles sur le Mac pour mesurer le temps et juger l'image face à Blender.
 - Attention : désactivable par `CLIPOA_FAST3D=0`.
 
 ## 2026-11-28 13:10 — Claude — Style « Carte animée » (géographie)

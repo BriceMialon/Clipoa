@@ -48,7 +48,7 @@ Ce fichier permet à **Claude** (ou tout autre agent IA) de savoir immédiatemen
 | `core/script_template.py` | Template 6 sections par défaut + CRUD templates personnalisés + extraction plans (`extract_shots_from_template`) & texte parlé. |
 | `core/blender_engine.py` | Rendu 3D Blender 5.3 multi-plans (`create_roblox_3d_scene` en Workbench rapide, `_patch_blender5_compat`, `render_script`). |
 | `core/toon_engine.py` + `core/toon_kit.py` | Styles « Dessin à compteur » et « Parabole à 3 destins » (`toon_mode`) : Claude décrit chaque image en JSON, dessin SVG → PNG (Playwright) → FFmpeg, sans Blender. |
-| `core/fast3d_render.py` + `core/fast3d/` | Rendu three.js rapide du décor JSON (Roblox Haute qualité, à la place d'EEVEE), repli Blender. |
+| `core/fast3d_render.py` + `core/fast3d/` | Rendu three.js rapide du décor JSON pour tous les styles Blender (à la place de Blender), repli Blender. |
 | `core/scene_designer.py` + `core/blender_kit/` | Décor sur mesure décrit par l'IA + constructeurs Blender par style ; `assets/blender_kit/` = modèles GLB. |
 | `core/production_method.py` | Méthode ClipRoll : plan de production (plans calés sur la voix, twist, SFX ancrés, mots-clés, cartons). |
 | `core/sound_designer.py` | Mixage FFmpeg local : musique par ambiance + ducking + coupure avant twist + SFX du plan + version sans musique. |

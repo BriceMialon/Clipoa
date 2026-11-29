@@ -1,5 +1,6 @@
 """
-Rendu 3D rapide (three.js) pour le style Roblox en « Haute qualité », à la place d'EEVEE.
+Rendu 3D rapide (three.js) pour tous les styles Blender (Roblox, Stickman, Explainer 2D, Fête en folie),
+à la place de Blender (Workbench ou EEVEE).
 
 Même entrée que Blender : le décor décrit en JSON par core/scene_designer.py et les plans calés sur la voix.
 La scène est construite par core/fast3d/scene.js avec les modèles GLB de assets/blender_kit, puis rendue
@@ -27,8 +28,9 @@ ENGINE_DIR = BASE_DIR / "core" / "fast3d"
 KIT_DIR = BASE_DIR / "assets" / "blender_kit"
 GPU_ARGS = ["--ignore-gpu-blocklist", "--enable-gpu-rasterization", "--no-sandbox"]
 SOFT_ARGS = ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--no-sandbox"]
-STYLES = ("roblox",)
+STYLES = ("roblox", "paper2d", "explainer2d", "flat_vector")
 DEFAULT_SIZE = (720, 1280)
+FAST_SIZE = (540, 960)
 DEFAULT_FPS = 24
 BATCH = 6
 
@@ -62,13 +64,20 @@ def ensure_installed_async() -> None:
         pass
 
 
-def wants(style: str, quality: str) -> bool:
-    return style in STYLES and quality != "fast" and enabled()
+def wants(style: str, quality: str = "hq") -> bool:
+    return style in STYLES and enabled()
+
+
+def settings_for(quality: str) -> Dict[str, Any]:
+    """Haute qualité : 720x1280 + occlusion ambiante ; Rapide : 540x960 sans occlusion (même cadence 24 i/s)."""
+    if quality == "fast":
+        return {"w": FAST_SIZE[0], "h": FAST_SIZE[1], "fps": DEFAULT_FPS, "ao": False}
+    return {"w": DEFAULT_SIZE[0], "h": DEFAULT_SIZE[1], "fps": DEFAULT_FPS, "ao": True}
 
 
 def build_job(spec: Dict[str, Any], timed_shots: List[Dict[str, Any]], words: Optional[List[Dict[str, Any]]],
               duration: float, w: int = DEFAULT_SIZE[0], h: int = DEFAULT_SIZE[1], fps: int = DEFAULT_FPS,
-              ao: bool = True) -> Dict[str, Any]:
+              ao: bool = True, style: str = "roblox") -> Dict[str, Any]:
     """Données lues par scene.js : décor, plans en secondes (alignés sur ceux de Blender), mots prononcés."""
     dur = max(3.0, float(duration or 0) or 30.0)
     spec_shots = spec.get("shots") or []
@@ -96,7 +105,8 @@ def build_job(spec: Dict[str, Any], timed_shots: List[Dict[str, Any]], words: Op
             continue
     clean = {k: v for k, v in spec.items() if not str(k).startswith("_")}
     return {"w": int(w), "h": int(h), "fps": int(fps), "duration": round(dur, 3), "frames": max(1, int(round(dur * fps))),
-            "ao": bool(ao), "seed": 7, "spec": clean, "shots": shots, "words": spoken}
+            "ao": bool(ao) and style == "roblox", "seed": 7,   # occlusion ambiante : seulement le Roblox (aplats et cel-shading n'en ont pas besoin)
+            "style": style if style in STYLES else "roblox", "spec": clean, "shots": shots, "words": spoken}
 
 
 # ---------------------------------------------------------------- petit serveur local (fichiers du moteur, kit GLB, travail)
@@ -151,7 +161,7 @@ def _serve(job_root: Path):
 
 def render(spec: Dict[str, Any], timed_shots: List[Dict[str, Any]], words: Optional[List[Dict[str, Any]]],
            duration: float, out_path: str, w: int = DEFAULT_SIZE[0], h: int = DEFAULT_SIZE[1], fps: int = DEFAULT_FPS,
-           ao: bool = True, soft: bool = False, progress: Optional[Callable[[int, int], None]] = None) -> Dict[str, Any]:
+           ao: bool = True, soft: bool = False, style: str = "roblox", progress: Optional[Callable[[int, int], None]] = None) -> Dict[str, Any]:
     """Rend la vidéo muette dans `out_path`. Retourne {path, frames, seconds, warnings}. Lève une erreur si échec."""
     import base64
     from playwright.sync_api import sync_playwright
@@ -159,7 +169,7 @@ def render(spec: Dict[str, Any], timed_shots: List[Dict[str, Any]], words: Optio
     job_root = out.parent / (out.stem + "_fast3d")
     token = uuid.uuid4().hex[:12]
     (job_root / token).mkdir(parents=True, exist_ok=True)
-    job = build_job(spec, timed_shots, words, duration, w, h, fps, ao)
+    job = build_job(spec, timed_shots, words, duration, w, h, fps, ao, style)
     (job_root / token / "job.json").write_text(json.dumps(job, ensure_ascii=False), encoding="utf-8")
     t0 = time.time()
     httpd, port = _serve(job_root)
