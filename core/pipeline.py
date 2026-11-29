@@ -99,6 +99,12 @@ class ShortCrewPipeline:
             return "paper2d" if prod.get("character_style") == "flat2d" else "roblox"
         return None
 
+    @staticmethod
+    def _can_render_3d() -> bool:
+        """Décor 3D possible : moteur three.js rapide prêt, ou Blender installé (le moteur rapide suffit, Blender n'est plus obligatoire)."""
+        from core import fast3d_render
+        return fast3d_render.is_available() or BlenderEngine.is_available()
+
     @classmethod
     def render_blender_story(
         cls,
@@ -153,7 +159,7 @@ class ShortCrewPipeline:
             except Exception as e:
                 print(f"⚠️ Dessin à compteur indisponible ({e}) : rendu Explainer 2D à la place.")
                 _p(56, f"⚠️ Dessin à compteur indisponible ({str(e)[:90]}) — rendu Explainer 2D à la place")
-                if not BlenderEngine.is_available():
+                if not cls._can_render_3d():
                     return None
                 style = "explainer2d"
         if style == "geo_map":
@@ -168,7 +174,7 @@ class ShortCrewPipeline:
             except Exception as e:
                 print(f"⚠️ Carte animée indisponible ({e}) : rendu Explainer 2D à la place.")
                 _p(56, f"⚠️ Carte animée indisponible ({str(e)[:90]}) — rendu Explainer 2D à la place")
-                if not BlenderEngine.is_available():
+                if not cls._can_render_3d():
                     return None
                 style = "explainer2d"
         if style == "cine3d":
@@ -583,7 +589,7 @@ class ShortCrewPipeline:
             final_audio_wav = mixres["audio"]
             blender_bg_path = ""
 
-            if not effective_bg and use_blender_3d and (BlenderEngine.is_available() or cls.visual_style_for(plugin) in ("toon_svg", "geo_map")):
+            if not effective_bg and use_blender_3d and (cls._can_render_3d() or cls.visual_style_for(plugin) in ("toon_svg", "geo_map")):
                 bg = cls.render_blender_story(
                     session_id=session_id, script=script, plan=plan, words=mixres.get("words"), plugin=plugin,
                     audio_dur_sec=audio_dur_sec, out_dir=Path(voice_res["audio_wav"]).parent,

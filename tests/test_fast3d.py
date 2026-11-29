@@ -104,6 +104,16 @@ class TestChoice(unittest.TestCase):
             self.assertIsNone(P._render_fast3d("s", SPEC, {"shots": []}, [], 10, Path("."), "toon_svg", "hq", prog))
 
 
+class TestWithoutBlender(unittest.TestCase):
+    def test_fast_engine_is_enough(self):
+        from core.pipeline import ShortCrewPipeline as P, BlenderEngine
+        with mock.patch.object(BlenderEngine, "is_available", return_value=False):
+            with mock.patch.object(f3, "is_available", return_value=True):
+                self.assertTrue(P._can_render_3d())
+            with mock.patch.object(f3, "is_available", return_value=False):
+                self.assertFalse(P._can_render_3d())
+
+
 class TestEngineContract(unittest.TestCase):
     """Le moteur connaît tout ce que le décorateur IA peut demander (sinon un cadrage ou un perso disparaîtrait)."""
 
