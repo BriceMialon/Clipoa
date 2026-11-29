@@ -205,13 +205,14 @@ function textCanvas(text, color, opts = {}) {
   t.anisotropy = 4;
   return { tex: t, aspect: c.width / c.height };
 }
-function signBoard(text, color) {
+function signBoard(text, color, lift = 0) {
   const txt = (text || 'INFO').toUpperCase().slice(0, 24);
   const { tex, aspect } = textCanvas(txt, '#ffffff', { bg: color || '#c0392b', stroke: false, size: 110 });
   const w = clamp(0.4 * aspect, 1.2, 2.6), h = w / aspect;
-  const face = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.5 }));
-  face.position.set(0, 1.4 + h / 2, 0.08);
-  return group(box(w + 0.15, h + 0.15, 0.12, '#3b2a20', 0, 1.4, 0), face, box(0.14, 1.45, 0.14, '#5a4030', 0, 0, 0));
+  // texte éclairé (MeshBasic) : lisible même la nuit ; lift = enseigne haute, au-dessus des têtes
+  const face = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: tex, fog: false }));
+  face.position.set(0, 1.4 + lift + h / 2, 0.08);
+  return group(box(w + 0.15, h + 0.15, 0.12, '#3b2a20', 0, 1.4 + lift, 0), face, box(0.14, 1.45 + lift, 0.14, '#5a4030', 0, 0, 0));
 }
 
 // ---------------------------------------------------------------- objets : GLB d'abord, sinon formes en blocs
@@ -445,9 +446,9 @@ function buildLocation(L, i) {
     g.add(o);
   });
   if (L.sign_text) {
-    const s = signBoard(L.sign_text, ACCENT);
-    // enseigne dans le champ des plans larges et moyens (elle sortait du cadre à x = -3,2)
-    s.position.set(indoor ? 0 : -1.9, indoor ? 2.2 : 0, indoor ? -7.6 : -5.2);
+    const s = signBoard(L.sign_text, ACCENT, indoor ? 0 : 2.4); if (!indoor) s.scale.setScalar(1.35);
+    // enseigne haute derrière les persos : visible au-dessus des têtes dans les plans larges et moyens
+    s.position.set(indoor ? 0 : -0.6, indoor ? 2.2 : 0, indoor ? -7.6 : -5.2);
     g.add(s);
   }
   const tod = L.time_of_day || TOD;
@@ -625,7 +626,9 @@ function ellipse(g, M, x, y, rx, ry, fill, ink, line, a0 = 0, a1 = Math.PI * 2) 
 function build2D(c, idx) {
   const stick = STYLE === 'paper2d';
   const ink = stick ? '#1e1a33' : '#2b2233', L = stick ? 0.05 : 0.028;
-  const RIM = stick && NIGHT ? '#dfe6ff' : null;   // nuit : liseré clair, sinon bras et jambes noirs invisibles
+  // nuit dehors : liseré clair derrière bras et jambes (sinon traits noirs invisibles) ; plan séparé, caché ailleurs
+  const RIM = '#dfe6ff', rims = [];
+  const rim = (pv, w, h, ax, ay, draw, layer, key) => { if (!stick) return; const r = drawnPlane(w, h, ax, ay, draw, layer, key); r.visible = false; pv.add(r); rims.push(r); };
   const shirt = hex(c.shirt, pick(['#3d61a0', '#e8553d', '#f2b134', '#5bb37a', '#e86fa3']));
   const pants = hex(c.pants, '#2f3550');
   const skin = stick ? '#ffffff' : hex(c.skin, SKINS[idx % SKINS.length]);
@@ -637,9 +640,10 @@ function build2D(c, idx) {
   const legs = [-1, 1].map((sx) => {
     const pv = new THREE.Object3D(); pv.position.set(sx * (stick ? 0.11 : 0.16), stick ? 1.0 : 0.95, 0); body.add(pv);
     pv.add(drawnPlane(0.6, 1.15, 0.3, 1.1, (g, M) => {
-      if (stick) { if (RIM) capsule(g, M, 0, 0, sx * 0.03, -0.9, 0.06, RIM); capsule(g, M, 0, 0, sx * 0.03, -0.9, 0.034, ink); ellipse(g, M, sx * 0.09, -0.94, 0.11, 0.05, ink); }
+      if (stick) { capsule(g, M, 0, 0, sx * 0.03, -0.9, 0.034, ink); ellipse(g, M, sx * 0.09, -0.94, 0.11, 0.05, ink); }
       else { capsule(g, M, 0, 0, 0, -0.82, 0.12, pants, ink, L); ellipse(g, M, sx * 0.06, -0.9, 0.16, 0.08, '#3a2c2a', ink, L); }
     }, 1, id + 'leg' + sx));
+    rim(pv, 0.6, 1.15, 0.3, 1.1, (g, M) => { capsule(g, M, 0, 0, sx * 0.03, -0.9, 0.06, RIM); ellipse(g, M, sx * 0.09, -0.94, 0.14, 0.08, RIM); }, 0.9, id + 'legrim' + sx);
     return pv;
   });
   const torso = drawnPlane(1.2, 1.0, 0.6, 0, (g, M) => {
@@ -651,9 +655,10 @@ function build2D(c, idx) {
   const arms = [-1, 1].map((sx) => {
     const pv = new THREE.Object3D(); pv.position.set(sx * (stick ? 0.22 : 0.33), stick ? 1.72 : 1.7, 0); body.add(pv);
     pv.add(drawnPlane(0.7, 1.0, 0.35, 0.92, (g, M) => {
-      if (stick) { if (RIM) capsule(g, M, 0, 0, sx * 0.17, -0.7, 0.058, RIM); capsule(g, M, 0, 0, sx * 0.17, -0.7, 0.032, ink); ellipse(g, M, sx * 0.18, -0.74, 0.06, 0.06, ink); }
+      if (stick) { capsule(g, M, 0, 0, sx * 0.17, -0.7, 0.032, ink); ellipse(g, M, sx * 0.18, -0.74, 0.06, 0.06, ink); }
       else { capsule(g, M, 0, 0, sx * 0.1, -0.62, 0.1, shirt, ink, L); ellipse(g, M, sx * 0.11, -0.72, 0.09, 0.09, skin, ink, L); }
     }, 3, id + 'arm' + sx));
+    rim(pv, 0.7, 1.0, 0.35, 0.92, (g, M) => { capsule(g, M, 0, 0, sx * 0.17, -0.7, 0.058, RIM); ellipse(g, M, sx * 0.18, -0.74, 0.09, 0.09, RIM); }, 2.9, id + 'armrim' + sx);
     return pv;
   });
   // tête : un dessin par émotion (yeux, sourcils, bouche qui parle, clignement)
@@ -686,7 +691,7 @@ function build2D(c, idx) {
   const head = new THREE.Mesh(new THREE.PlaneGeometry(1.8, 2.6), new THREE.MeshBasicMaterial({ map: headTex('neutral', ''), transparent: true, alphaTest: 0.3, fog: false }));
   head.position.set(0, hy, 0.06); head.userData.noInk = true;
   body.add(head);
-  return { root, parts: { armL: arms[0], armR: arms[1], legL: legs[0], legR: legs[1], head, face: head, faceTex: headTex, flat: true } };
+  return { root, parts: { armL: arms[0], armR: arms[1], legL: legs[0], legR: legs[1], head, face: head, faceTex: headTex, flat: true, rims } };
 }
 
 const CHARS = new Map();
@@ -868,6 +873,7 @@ function renderAt(t) {
     const p = S.pos[k].clone();
     ch.root.visible = true;
     ch.root.rotation.set(0, 0, 0);
+    if (ch.parts.rims) { const on = !S.loc.indoor && (S.loc.tod || TOD) === 'night'; for (const r of ch.parts.rims) r.visible = on; }
     let al = 0, ar = 0, ll = 0, lr = 0;
     const ph = ch.phase;
     if (k === 0) {
@@ -885,7 +891,7 @@ function renderAt(t) {
       } else if (act === 'point') {
         ar = -1.4 * ease(clamp(lt / 0.25, 0, 1));
       } else if (act === 'fall') {
-        if (ch.parts.flat) ch.root.rotation.z = 1.3 * ease(clamp(lt / 0.6, 0, 1));
+        if (ch.parts.flat) { const k = ease(clamp(lt / 0.6, 0, 1)); ch.root.rotation.z = 1.1 * k; p.x += 1.5 * k; }   // bascule en restant dans le cadre
         else ch.root.rotation.x = -1.4 * ease(clamp(lt / 0.6, 0, 1));
       } else if (act === 'sit') {
         if (ch.parts.flat) { ll = lr = -0.25; } else { p.y -= 0.5; ll = lr = -1.4; }
