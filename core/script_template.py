@@ -19,7 +19,7 @@ Remplace tous les crochets `[ ]` par du vrai contenu. Pas de `...`, pas de comme
 ## 1. Fiche projet
 | Champ | Valeur |
 |---|---|
-| Titre | [Titre] |
+| Titre | [50 caractères max, sans hashtag : l'idée la plus forte dès les premiers mots (ex. « Et si ta mère jouait à Roblox ? »), un mot en MAJUSCULES si ça aide] |
 | Idée en une phrase | [Ce qui se passe, en une phrase] |
 | Format choisi | [Ex. conte à la 1re personne, dialogue à deux, tuto face caméra, sketch, pub, liste… et pourquoi en 5 mots] |
 | Ton | [Ex. drôle et absurde, tendre, angoissant, pédagogique, énergique] |
@@ -253,6 +253,12 @@ def build_script_generation_prompt(
         "Seules exigences : accrocher dès la première phrase avec ce que la demande a de plus fort (jamais une formule toute "
         "faite comme « Dans ma ville… » : chaque vidéo a sa propre première phrase), parler comme à l'oral, une idée claire par phrase, "
         "et des répliques jouables à l'image.\n"
+        "PREMIÈRE IMAGE : dans le fil des Shorts la vidéo démarre seule, sans miniature : le plan 0:00 est la miniature. "
+        "Ouvre sur un visage en gros plan qui remplit l'écran et réagit déjà (choc, peur, fou rire…), jamais sur un plan large "
+        "ou un décor vide. Le titre s'affiche par-dessus.\n"
+        "APPEL À L'ACTION : jamais de « abonne-toi », « like » ni « lien en bio » au milieu (les gens décrochent à cet endroit). "
+        "S'il y en a un, il vient dans la dernière phrase et demande un commentaire d'UN seul mot lié à l'histoire "
+        "(ex. « Commente MAMAN si… »), un mot différent à chaque vidéo.\n"
         "Écris dans la langue de la demande (français par défaut). Rends le document dans le format ci-dessous, sans rien autour.\n"
         "ORIGINALITÉ : l'histoire part de l'idée de l'utilisateur et rien d'autre. Les objets, décors, structures et exemples cités "
         "dans la Direction Artistique sont des exemples de STYLE, pas des sujets ni des plans imposés : n'en reprends un que s'il sert "
@@ -350,6 +356,8 @@ def extract_title_from_template(markdown_text: str, fallback: str = "Mon Short")
     m = re.search(r"^\|\s*\*{0,2}Titre\*{0,2}\s*\|\s*([^|\n]+?)\s*\|", txt, flags=re.IGNORECASE | re.MULTILINE)
     if m:
         candidate = m.group(1).strip().strip("*_[]«»\"' ")
+        # Pas de hashtag dans le titre d'un Short : il prend la place des premiers mots, les seuls lus dans le fil.
+        candidate = re.sub(r"\s{2,}", " ", re.sub(r"(?<!\w)#[^\W\d_]\w*", "", candidate)).strip()
         if candidate and candidate.lower() != "titre":
             return candidate[:80]
     return (fallback or "Mon Short").strip()[:80]

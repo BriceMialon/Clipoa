@@ -227,3 +227,9 @@ Détail des fonctions, déplacé de CLAUDE.md le 26/11/2026 pour qu'il reste cou
 - Chaque style livré a une vidéo d'exemple courte dans `assets/style_refs/<id>.mp4` (Fête en folie, Dessin à compteur, Roblox Ciné ajoutés ; 720×1280, CRF 27, ~16-20 s) et une phrase « Type de vidéo » (`STYLE_DESCRIPTIONS` dans `core/style_plugins.py`) affichée sous la vidéo dans Créer. Un style perso affiche sa propre accroche.
 - Test `test_every_starter_has_description_and_shipped_example` : un nouveau style livré doit fournir les deux.
 - Tuile « Schéma animé » retirée (décision de Brice) : elle ne dessinait aucun schéma, juste un fond dégradé et des sous-titres.
+
+## 29/11/2026 — Règles « Shorts viraux » (lot 1)
+Tirées de l'article X de Matheus Celtic (chaîne IA « Vida de Bloco ») : source anecdotique (une chaîne, plusieurs changements à la fois, article qui vend une communauté), on n'a gardé que ce qu'appuient ses chiffres Studio.
+- 1re image = gros plan visage qui réagit, le titre affiché dessus (dans le fil des Shorts, il n'y a pas de miniature) : rétention « a continué » 63,8 % → 82,2 % chez lui. Avant, ClipRoll imposait un premier plan drone/large.
+- Pas d'appel à s'abonner au milieu (sa courbe chutait pile là) ; s'il y a un appel, c'est à la fin : un commentaire d'un seul mot.
+- Titre de 50 caractères max, sans hashtag ; `extract_title_from_template` retire les hashtags (pas « #1 »).

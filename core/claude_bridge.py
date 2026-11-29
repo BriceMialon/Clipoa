@@ -604,7 +604,7 @@ class ClaudeBridge:
                 f"Presque tout le monde passe à côté de ce détail sur {sujet}. "
                 "En surface, tout semble normal, mais un mécanisme caché change complètement la donne. "
                 "Dès que tu comprends cette règle simple, tu ne regardes plus jamais le sujet de la même façon. "
-                "Garde cette vidéo sous la main et abonne-toi pour ne pas rater le prochain épisode."
+                "Tu l'avais remarqué ? Commente OUI ou NON."
             ),
             "social_caption": f"Ce que presque personne ne remarque sur {sujet} #shorts #storytelling #createur #video"
         }, ensure_ascii=False)

@@ -94,7 +94,7 @@ Décris le décor de CETTE histoire (pas un décor générique). Réponds UNIQUE
 }}
 Règles : 2 à 5 lieux qui correspondent à l'histoire ; 1 à 5 personnages ; un objet ou panneau qui montre ce que dit chaque phrase
 (panneaux en majuscules, 3 mots max) ; exactement un élément « shots » par plan listé (même numéro i) ; ne jamais enchaîner deux
-fois le même cadrage ; premier plan en « drone » ou « wide » ; gros plan « close » ou très gros plan visage « face » sur les émotions
+fois le même cadrage ; premier plan en « face » sur le personnage principal qui réagit déjà (c'est la miniature dans le fil des Shorts), jamais « drone » ni « wide » ; gros plan « close » ou très gros plan visage « face » sur les émotions
 et la révélation ; « back » = vu de dos (le perso regarde un objet : télé, porte, lac) ; « high » = plongée.
 « show » = ce que la phrase de CE plan raconte, montré À L'IMAGE au moment exact où elle est dite (un objet qui apparaît à côté du perso :
 une voiture quand on parle de voiture, des pièces quand on parle d'argent, un panneau « INTERDIT » pour une règle, ou « text » = un grand mot
@@ -180,7 +180,7 @@ def _sanitize(raw: Dict[str, Any], n_shots: int) -> Optional[Dict[str, Any]]:
     prev_cam = ""
     for i in range(n_shots):
         s = given.get(i, {})
-        cam = s.get("camera") if s.get("camera") in CAMERAS else ("wide" if i == 0 else ["medium", "close", "wide", "low"][i % 4])
+        cam = s.get("camera") if s.get("camera") in CAMERAS else ("face" if i == 0 else ["medium", "close", "wide", "low"][i % 4])
         if cam == prev_cam:
             cam = "medium" if cam != "medium" else "close"
         prev_cam = cam
@@ -259,7 +259,7 @@ def heuristic_spec(script: Dict[str, Any], plan: Dict[str, Any], style: str) -> 
     for i, s in enumerate(shots):
         loc_type = per_shot[i] or types[min(i * len(types) // len(shots), len(types) - 1)]
         raw["shots"].append({"i": i, "location": f"l{types.index(loc_type)}" if loc_type in types else "l0",
-                             "camera": "drone" if i == 0 else ["medium", "face", "wide", "back", "close", "low", "medium", "high"][i % 8],
+                             "camera": "face" if i == 0 else ["medium", "face", "wide", "back", "close", "low", "medium", "high"][i % 8],
                              "focus": "hero", "others": ["proche"] if i % 3 == 1 else [],
                              "action": "walk" if i % 4 == 0 else "idle",
                              "emotion": emotion_for_text(str(s.get("desc") or "") + " " + str(s.get("text") or ""))})

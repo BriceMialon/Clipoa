@@ -126,9 +126,9 @@ STYLE_BIBLE_ROBLOX_3D = """# STYLE BIBLE — « 3D Roblox » : Roblox pop & Cont
 - **B (Mélancolie)** : groupes de mots coupés par proposition, Montserrat Bold, **blanc** contour noir fin + ombre légère, juste sous le centre, ponctuation conservée. **Aucune couleur sur les mots-clés**, aucun emoji, aucune animation « pop », coupe sèche. Pas de cartons.
 
 ## 5. CAMÉRA, MONTAGE & DÉCOUPAGE
-- Plan d'ouverture survol/drone ou travelling rue. Alternance plan large → plan moyen → gros plan visage décal. Cuts francs (fondu au noir uniquement en fin de B).
+- Plan d'ouverture : très gros plan du visage du héros qui réagit déjà (la 1re image sert de miniature) ; le survol du village vient juste après. Alternance plan large → plan moyen → gros plan visage décal. Cuts francs (fondu au noir uniquement en fin de B).
 - **A** : rythme mème (1–1,5 s), caméra vlog, fin en boucle.
-- **B** : rythme conte (2–4 s, 3 s en moyenne), ouverture aérienne sur le village puis on resserre ; alternance plans larges / moyens / **très gros plans de visages** (tête cube qui remplit l'écran, larme bleue `#8EC9F0` qui coule) sur chaque émotion ; plans de détail sur les objets-règles (télé, miroir, nourriture, porte) ; plans de dos qui suivent un perso qui marche, plongées sur les traces de pas ; push-in lents, coupes franches, **coupe au noir avant le plan final** ; final en contre-plongée vers une lumière puis gros plan apaisé, yeux fermés.
+- **B** : rythme conte (2–4 s, 3 s en moyenne), ouverture sur un visage en gros plan qui réagit, puis vue aérienne du village ; alternance plans larges / moyens / **très gros plans de visages** (tête cube qui remplit l'écran, larme bleue `#8EC9F0` qui coule) sur chaque émotion ; plans de détail sur les objets-règles (télé, miroir, nourriture, porte) ; plans de dos qui suivent un perso qui marche, plongées sur les traces de pas ; push-in lents, coupes franches, **coupe au noir avant le plan final** ; final en contre-plongée vers une lumière puis gros plan apaisé, yeux fermés.
 - **Son B** : voix off au « je », calme, un peu brisée, proche du micro, ~2,8 mots/s avec de vrais silences (0,5–1 s) avant les phrases fortes. Piano / boîte à musique et nappes douces, bas ; la musique **s'arrête juste avant la révélation** et revient plus aérienne à la fin. Bruitages discrets : vent, pas dans la neige, porte, grésillement de télé, craquement de glace, sons étouffés sous l'eau.
 
 ## 6. PHRASES-ANCRES PROMPTS
@@ -250,7 +250,7 @@ NARRATIVE_RULES_FETE_EN_FOLIE = """Structure « vie pilotée par les commentaire
 2. Situation du héros (4–10 s) : où il vit, ce qu'il n'a pas → HERO, décharge.
 3. Contrat spectateur (10–20 s) : abonnés / commentaires = progression → UI + STAGE.
 4. Action / montée (20–70 s) : gradation verticale du décor, phrases courtes et sensorielles, 1 plan par phrase.
-5. Cliffhanger + CTA (5–8 dernières s) : question ouverte + « le commentaire le plus/moins liké décide » → CU + UI commentaire vide + bouton S'abonner."""
+5. Cliffhanger + CTA (5–8 dernières s) : question ouverte + « le commentaire le plus/moins liké décide » → CU + UI commentaire vide (« Commente UN MOT »), sans bouton S'abonner."""
 
 STYLE_BIBLE_EXPLAINER_2D = r"""# STYLE BIBLE — « Explainer 2D » (dessin animé illustré chaleureux, Shorts / Reels / TikTok 9:16)
 
@@ -308,7 +308,7 @@ Les personnages sont VIVANTS : ils clignent des yeux, respirent, bougent la bouc
 - Visages en texture : neutre, sourire, rire, inquiet, choqué, colère, cri. L'émotion se lit à chaque plan.
 - Éclairages : jour, couvert, heure dorée, nuit (fenêtres et lampadaires qui brillent), brouillard, « frisson »
   (brume froide et contre-jour, pour le moment glaçant). Flashback en sépia ou noir et blanc. Flash blanc à la révélation.
-- Caméra : plan aérien d'ouverture, plans taille, gros plans visage (menton à 60 % de la hauteur), plongées, contre-plongées,
+- Caméra : ouverture en gros plan visage qui réagit (la 1re image sert de miniature), puis plan aérien, plans taille, gros plans visage (menton à 60 % de la hauteur), plongées, contre-plongées,
   plans d'objet. Travelling lent permanent (3-8 %), jamais deux cadrages identiques de suite, tremblement sur les chocs.
 - Ce que dit la phrase est MONTRÉ : un objet, un panneau, un écran, un geste.
 

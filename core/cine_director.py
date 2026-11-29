@@ -63,7 +63,7 @@ export function buildShots(ctx) {
 
 # Règles de mise en scène (style Docteur Shark : vidéo 3D en blocs, qualité ciné)
 - 1 plan par phrase ou morceau de phrase, 1,5 à 4 s chacun (≈ 1 plan toutes les 2,5 s). `start` strictement croissant,
-  premier plan à 0, calés sur `line()` / `chunk()`. Varier : plan d'ensemble aérien, plan taille, gros plan visage, plongée,
+  premier plan à 0 = gros plan visage qui réagit déjà (c'est la miniature dans le fil des Shorts), calés sur `line()` / `chunk()`. Varier : plan d'ensemble aérien, plan taille, gros plan visage, plongée,
   contre-plongée, plan d'objet. Jamais deux cadrages identiques de suite.
 - Caméra 9:16, fov 40 : largeur visible ≈ 0,41 × distance. Corps entier ≥ 12 unités de distance, plan taille 8-10, visage 5-6.
   Gros plan : viser le menton à 60 % de la hauteur, garder le haut de la tête dans le cadre. Travelling lent (3-8 %).
