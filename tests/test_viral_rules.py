@@ -11,6 +11,19 @@ class ViralRulesTest(unittest.TestCase):
         self.assertIn("UN seul mot", sys_p)
         self.assertIn("50 caractères max, sans hashtag", sys_p)
 
+    def test_retention_rules_and_et_si_template(self):
+        from core.script_template import build_script_generation_prompt, list_script_templates, delete_custom_script_template
+        sys_p, _ = build_script_generation_prompt("Un chat qui parle", 45)
+        self.assertIn("garde la réponse promise", sys_p)
+        self.assertIn("dernière phrase renvoie à la première", sys_p)
+        self.assertIn("vie du spectateur", sys_p)
+        tpl = next(t for t in list_script_templates() if t["id"] == "et_si")
+        self.assertTrue(tpl["builtin"])
+        self.assertIn("## 3. Le script", tpl["content"])  # le pipeline lit toujours le même tableau
+        sys_e, _ = build_script_generation_prompt("Et si ta mère jouait à Roblox", 45, template_id="et_si")
+        self.assertIn("MOULE « ET SI… ? »", sys_e)
+        self.assertFalse(delete_custom_script_template("et_si"))
+
     def test_title_drops_hashtags(self):
         from core.script_template import extract_title_from_template
         md = "| Champ | Valeur |\n|---|---|\n| Titre | Et si ta mère jouait à Roblox ? #shorts #roblox |\n"

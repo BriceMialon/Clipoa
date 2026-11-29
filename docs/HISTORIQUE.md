@@ -233,3 +233,5 @@ Tirées de l'article X de Matheus Celtic (chaîne IA « Vida de Bloco ») : sour
 - 1re image = gros plan visage qui réagit, le titre affiché dessus (dans le fil des Shorts, il n'y a pas de miniature) : rétention « a continué » 63,8 % → 82,2 % chez lui. Avant, ClipRoll imposait un premier plan drone/large.
 - Pas d'appel à s'abonner au milieu (sa courbe chutait pile là) ; s'il y a un appel, c'est à la fin : un commentaire d'un seul mot.
 - Titre de 50 caractères max, sans hashtag ; `extract_title_from_template` retire les hashtags (pas « #1 »).
+- Rétention (articles du 14/11 et 24/11) : réponse promise gardée pour la fin, une nouvelle question dès qu'une se ferme, dernière phrase qui renvoie à la première (revisionnage), cadre tiré de la vie du spectateur.
+- Modèle livré « Et si… ? » (`et_si`, optionnel) : question lue d'entrée, escalade par paliers, retournement, commentaire d'un mot.

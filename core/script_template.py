@@ -144,6 +144,16 @@ def _format_mmss(seconds: int) -> str:
     return f"{m}:{s:02d}"
 
 
+ET_SI_TEMPLATE = VIDEO_SCRIPT_TEMPLATE + """
+# MOULE « ET SI… ? » (choisi par l'utilisateur pour cette vidéo)
+- Le titre est une question « Et si… ? » qui touche la vie du spectateur (sa mère, son école, sa ville, son pays).
+- 0:00 : gros plan du visage qui réagit ; la première réplique lit la question du titre telle quelle.
+- Puis l'absurde monte d'un cran à chaque étape (« Jour 1 », « Jour 2 », « Jour 3 »… ou 3 à 5 paliers), chaque palier pire que le précédent.
+- Fin : un retournement inattendu, puis une seule phrase qui demande un commentaire d'UN mot lié à l'histoire.
+- L'histoire, les gags et les personnages sont neufs : seul le moule est imposé.
+"""
+
+
 def list_script_templates() -> List[Dict[str, Any]]:
     """Liste le template par défaut + les modèles de script personnalisés ajoutés par l'utilisateur."""
     built_in = [{
@@ -151,6 +161,11 @@ def list_script_templates() -> List[Dict[str, Any]]:
         "name": "Libre (l'IA choisit le format)",
         "builtin": True,
         "content": VIDEO_SCRIPT_TEMPLATE,
+    }, {
+        "id": "et_si",
+        "name": "Et si… ? (question, escalade, retournement)",
+        "builtin": True,
+        "content": ET_SI_TEMPLATE,
     }]
     with _TPL_LOCK:
         if CUSTOM_TEMPLATES_FILE.exists():
@@ -209,7 +224,7 @@ def save_custom_script_template(name: str, content: str) -> Dict[str, Any]:
 
 def delete_custom_script_template(template_id: str) -> bool:
     tid = (template_id or "").strip()
-    if not tid or tid == "default":
+    if not tid or tid in ("default", "et_si"):
         return False
     with _TPL_LOCK:
         if not CUSTOM_TEMPLATES_FILE.exists():
@@ -259,6 +274,10 @@ def build_script_generation_prompt(
         "APPEL À L'ACTION : jamais de « abonne-toi », « like » ni « lien en bio » au milieu (les gens décrochent à cet endroit). "
         "S'il y en a un, il vient dans la dernière phrase et demande un commentaire d'UN seul mot lié à l'histoire "
         "(ex. « Commente MAMAN si… »), un mot différent à chaque vidéo.\n"
+        "RÉTENTION : garde la réponse promise par l'accroche pour la fin (les gens partent dès qu'ils l'ont) ; chaque fois "
+        "qu'une question se ferme, ouvre-en une autre (« mais il y a un détail », « le troisième est le pire ») ; si l'idée s'y "
+        "prête, fais que la dernière phrase renvoie à la première pour qu'on revoie la vidéo d'un trait. Quand l'idée laisse le "
+        "choix du cadre, prends-le dans la vie du spectateur (sa ville, son école, sa famille, son pays) : il s'y reconnaît.\n"
         "Écris dans la langue de la demande (français par défaut). Rends le document dans le format ci-dessous, sans rien autour.\n"
         "ORIGINALITÉ : l'histoire part de l'idée de l'utilisateur et rien d'autre. Les objets, décors, structures et exemples cités "
         "dans la Direction Artistique sont des exemples de STYLE, pas des sujets ni des plans imposés : n'en reprends un que s'il sert "

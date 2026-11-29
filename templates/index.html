@@ -2444,7 +2444,8 @@
       const sel = document.getElementById('fab-template-select');
       const delBtn = document.getElementById('fab-tpl-del-btn');
       if (delBtn && sel) {
-        delBtn.style.display = (sel.value && sel.value !== 'default') ? 'inline-flex' : 'none';
+        const tpl = (SCRIPT_TEMPLATES || []).find(t => t.id === sel.value);
+        delBtn.style.display = (sel.value && sel.value !== 'default' && !(tpl && tpl.builtin)) ? 'inline-flex' : 'none';
       }
     }
 
@@ -2454,7 +2455,7 @@
       if (!sel) return;
       const cur = selectId || sel.value || 'default';
       sel.innerHTML = SCRIPT_TEMPLATES.map(t =>
-        `<option value="${escHtml(t.id)}" ${t.id === cur ? 'selected' : ''}>${escHtml(t.name)}${t.is_default ? ' (Par défaut)' : ' (Perso)'}</option>`
+        `<option value="${escHtml(t.id)}" ${t.id === cur ? 'selected' : ''}>${escHtml(t.name)}${t.id === 'default' ? ' (Par défaut)' : (t.builtin ? '' : ' (Perso)')}</option>`
       ).join('');
       onScriptTemplateChange();
     }

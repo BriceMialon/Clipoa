@@ -18,7 +18,8 @@ Modèle :
 ## 2026-11-29 18:45 — Claude — Règles « Shorts viraux » (lot 1)
 - Branche / PR : claude/project-thread-5bys6q (brouillon)
 - Fait : 1re image = visage en gros plan qui réagit (prompt script, `scene_designer` + caméras de repli, Roblox, Ciné, three.js) ; plus d'« abonne-toi » au milieu, fin en « Commente UN MOT » ; titre 50 caractères max sans hashtag (hashtags retirés à l'extraction). Source : article X de Matheus Celtic (anecdotique, voir HISTORIQUE).
-- Fichiers touchés : core/script_template.py, core/scene_designer.py, core/style_plugins.py, core/cine_director.py, core/claude_bridge.py, tests/test_viral_rules.py
+- Aussi : règles de rétention (réponse gardée pour la fin, relances de curiosité, boucle fin→début, cadre tiré de la vie du spectateur) + modèle livré « Et si… ? » (`et_si`, en option dans la liste des modèles).
+- Fichiers touchés : core/script_template.py, core/scene_designer.py, core/style_plugins.py, core/cine_director.py, core/claude_bridge.py, tests/test_viral_rules.py, templates/index.html
 - Prochaine étape : vérifier sur la prochaine vraie vidéo que le plan 0:00 est bien un visage. Lot 2 non fait (publication YouTube programmée, case contenu IA, miniature de série) : attend l'accord de Brice.
 
 ## 2026-11-29 15:25 — Claude — Rendu 3D rapide three.js + voix française conçue (fusionné)
