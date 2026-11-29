@@ -432,7 +432,7 @@
             <!-- Action IA + lien de style optionnel regroupés sur une ligne compacte -->
             <div id="fab-script-actions" style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-top:6px;">
               <button type="button" class="btn btn-primary btn-sm" id="fab-gen-script-btn" onclick="generateFabriqueScript()">Générer le script avec l'IA</button>
-              <input type="url" id="fab-ref-url" class="input-sm" style="flex:1; min-width:220px;" placeholder="Optionnel : lien d'une vidéo dont tu veux le style (YouTube, Short, Reel, TikTok)" oninput="syncRefUrlLock()">
+              <input type="url" id="fab-ref-url" class="input-sm" style="flex:1; min-width:220px;" placeholder="Optionnel : lien d'une vidéo à copier (YouTube / Shorts ou TikTok uniquement)" oninput="syncRefUrlLock()">
               <span id="fab-gen-script-status" style="font-size:12px; color:var(--muted);"></span>
             </div>
 
@@ -4491,6 +4491,9 @@
       let reqModel = '';
 
       if (refUrl && (refUrl.startsWith('http://') || refUrl.startsWith('https://'))) {
+        if (!/(youtube\.com|youtu\.be|tiktok\.com)/i.test(refUrl)) {
+          return toast('Seuls les liens YouTube (Shorts) et TikTok sont pris en charge pour copier un style.');
+        }
         // Vidéo d'exemple : l'agent regarde la vidéo, crée le style correspondant et fabrique TA vidéo dans ce style
         if (reqEngine === 'claude' && !checkClaudeQuotaGuard('clone')) return;
         const likeRes = await apiJson('/api/make-like', {
