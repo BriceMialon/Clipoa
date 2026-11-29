@@ -22,6 +22,7 @@ RENDERERS = {
                    "personnages cartoon expressifs (grosse tête ronde, grands yeux, chapeau, tenue de métier), cadrage de face ; c'est le moteur des dessins animés « toon » "
                    "même quand quelques objets ont l'air en volume",
     "flat_vector": "motion design en aplats très saturés SANS contours, formes géométriques, peu ou pas de personnages détaillés",
+    "geo_docu": "documentaire animé, cartes géographiques, flèches, archives/photos ou infographies éditoriales de type média/histoire/business",
 }
 
 
@@ -84,8 +85,10 @@ Réponds UNIQUEMENT avec un JSON valide :
   "icon": "un emoji",
   "tagline": "une phrase qui décrit le rendu",
   "tool_guess": "outil probable utilisé par le créateur (ex. After Effects, Blender, IA vidéo, Canva, CapCut, Roblox Studio…) et pourquoi, en une phrase",
-  "renderer_scores": {{"roblox": 0, "paper2d": 0, "explainer2d": 0, "flat_vector": 0}},
-  "renderer": "roblox|paper2d|flat_vector|explainer2d",
+  "renderer_scores": {{"roblox": 0, "paper2d": 0, "explainer2d": 0, "flat_vector": 0, "geo_docu": 0}},
+  "renderer": "roblox|paper2d|flat_vector|explainer2d|geo_docu",
+  "niche_and_themes": "thématique exacte de la vidéo d'exemple (niche, type d'histoires, angle éditorial, public cible) pour que les prochains scripts restent dans le même univers",
+  "suggested_topics": ["idée 1 originale dans la MÊME thématique exacte", "idée 2 dans la même thématique", "idée 3 dans la même thématique"],
   "time_of_day": "day|sunset|night (lumière dominante de la vidéo)",
   "hud": {{"enabled": false, "examples": ["COMPTEUR : 0"], "color": "#RRGGBB"}},
   "confidence": "élevée|moyenne|faible + ce qui manque",
@@ -235,7 +238,10 @@ def create_style_from_reference(
     if progress:
         progress(55, f"🎨 Création du style « {a.get('name', 'Mon style')} »...")
     tool = str(a.get("tool_guess") or "")
+    niche = str(a.get("niche_and_themes") or "").strip()
     da = str(a.get("da_prompt") or "")
+    if niche:
+        da = f"## Thématique & Univers éditorial (à respecter)\n{niche}\n\n" + da
     da += (
         f"\n\n## Origine de ce style\nAnalysé automatiquement par ClipRoll depuis une vidéo d'exemple ({res['meta'].get('uploader') or 'source externe'}). "
         f"Mesures : {stats.get('duration_s')} s, {stats.get('shots')} plans, plan moyen {stats.get('avg_shot_s')} s, {res['words_per_s']} mots/s."
@@ -298,4 +304,6 @@ def create_style_from_reference(
         "vision": res["vision"],
         "stats": stats,
         "palette": a.get("palette") or {},
+        "niche_and_themes": a.get("niche_and_themes", ""),
+        "suggested_topics": a.get("suggested_topics") if isinstance(a.get("suggested_topics"), list) else [],
     }

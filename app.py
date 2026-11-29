@@ -1484,6 +1484,8 @@ def _launch_pipeline_job(job_id: str):
                 with JOBS_LOCK:
                     params["plugin_id"] = made["plugin"]["id"]
                     params["style_analysis"] = {k: made.get(k) for k in ("renderer", "tool_guess", "confidence", "vision")}
+                    if not (params.get("topic") or "").strip() and made.get("suggested_topics"):
+                        params["topic"] = str(made["suggested_topics"][0]).strip()
                     JOBS[job_id]["params"] = params
                     _persist_jobs()
                 cb(40, f"✅ Style « {made['plugin']['name']} » créé (rendu {made['renderer']}). Fabrication de ta vidéo...")

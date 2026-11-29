@@ -247,19 +247,36 @@ class CompetitorScraper:
         frames_dir.mkdir(exist_ok=True)
 
         # 1. Download video + metadata JSON (always prefer formats that contain an audio stream)
-        cmd_dl = cls._base_yt_dlp_cmd(cookies_from_browser) + [
-            "-f", "best[acodec!=none][vcodec!=none][ext=mp4]/bestvideo[ext=mp4]+bestaudio[ext=m4a]/bestvideo+bestaudio/best",
-            "--merge-output-format", "mp4",
-            "--max-filesize", str(CLIPOA_MAX_DOWNLOAD_SIZE),
-            "--write-info-json",
-            "--output", str(video_path),
-            "--force-overwrites",
-            "--",
-            video_url,
-        ]
-        res_dl = subprocess.run(cmd_dl, capture_output=True, text=True, timeout=300)
+        def _dl_attempt(browser_cookies: Optional[str]):
+            cmd_dl = cls._base_yt_dlp_cmd(browser_cookies) + [
+                "-f", "best[acodec!=none][vcodec!=none][ext=mp4]/bestvideo[ext=mp4]+bestaudio[ext=m4a]/bestvideo+bestaudio/best",
+                "--merge-output-format", "mp4",
+                "--max-filesize", str(CLIPOA_MAX_DOWNLOAD_SIZE),
+                "--write-info-json",
+                "--output", str(video_path),
+                "--force-overwrites",
+                "--",
+                video_url,
+            ]
+            return subprocess.run(cmd_dl, capture_output=True, text=True, timeout=300)
+
+        res_dl = _dl_attempt(cookies_from_browser)
+        if (res_dl.returncode != 0 or not video_path.exists()) and not cookies_from_browser:
+            err_low = (res_dl.stderr or "").lower()
+            if any(k in err_low for k in ("login", "cookies", "rate-limit", "instagram", "sign in", "authentication")):
+                for browser in ("chrome", "safari"):
+                    res_try = _dl_attempt(browser)
+                    if res_try.returncode == 0 and video_path.exists():
+                        res_dl = res_try
+                        break
         if res_dl.returncode != 0 or not video_path.exists():
-            raise RuntimeError(f"Erreur téléchargement yt-dlp: {res_dl.stderr.strip()[-500:]}")
+            err_tail = (res_dl.stderr or "").strip()[-500:]
+            if "instagram" in err_tail.lower() and ("login" in err_tail.lower() or "cookies" in err_tail.lower()):
+                raise RuntimeError(
+                    "Instagram bloque le téléchargement sans connexion. Connecte-toi à Instagram dans Chrome "
+                    "(ou télécharge le Reel en MP4) puis réessaie."
+                )
+            raise RuntimeError(f"Erreur téléchargement yt-dlp: {err_tail}")
 
         # Parse saved metadata if present
         metadata: Dict[str, Any] = {"title": Path(video_url).name, "views": 0, "uploader": "", "duration": 0}
