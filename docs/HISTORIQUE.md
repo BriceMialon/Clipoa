@@ -4,7 +4,12 @@
 
 Détail des fonctions, déplacé de CLAUDE.md le 26/11/2026 pour qu'il reste court. Chercher ici (grep) avant de modifier une fonction ; ajouter les nouveautés ici, pas dans CLAUDE.md.
 
-## Rendu 3D rapide three.js pour Roblox Haute qualité (29/11/2026)
+## Voix française conçue sur le compte de l'utilisateur (29/11/2026)
+- En offre ElevenLabs gratuite, l'API refuse toutes les voix de la bibliothèque (Orion, Tenko…), quel que soit le modèle. Une voix conçue (Voice Design, catégorie « generated ») appartient au compte : l'API l'accepte (testé HTTP 200 sur le compte gratuit de Brice).
+- `core/voice_design.py` : `design()` = 3 essais (`/v1/text-to-voice/design`, eleven_ttv_v3, rien n'est ajouté au compte), `save()` = enregistre l'essai choisi (`/v1/text-to-voice`) et le valide dans « Mes voix » (narration). Préréglages narrateur / narratrice. Routes `/api/elevenlabs/design-voice` et `/api/elevenlabs/save-voice`, boutons dans la fenêtre « Mes voix » (`cliproll_elevenlabs.js`). Tests : `tests/test_voice_design.py`.
+- Le moteur 3D rapide n'exige plus Blender : `ShortCrewPipeline._can_render_3d()` (moteur rapide prêt OU Blender), aussi pour les replis du Dessin à compteur et de la Carte animée.
+
+## Rendu 3D rapide three.js pour tous les styles Blender (29/11/2026)
 - Inspiré de l'approche du « kit 3D » ShortLime (l'IA décrit, un moteur temps réel rend en local) ; rien de leur kit n'est repris.
 - `core/fast3d_render.py` + `core/fast3d/` (fast3d.html, scene.js) : même décor JSON que Blender (`scene_designer.design_scene`), modèles `assets/blender_kit/*.glb`, rendu dans Chrome sans fenêtre (Playwright) en 720x1280 @ 24 i/s, occlusion ambiante GTAO, ombres douces, étalonnage. Aucun code IA exécuté (données seulement), donc autorisé en édition public.
 - Branché dans `ShortCrewPipeline._render_fast3d` pour TOUS les styles Blender (roblox, paper2d/Stickman, explainer2d, flat_vector/Fête en folie), en Haute qualité (720x1280, GTAO pour Roblox) comme en Rapide (540x960), 24 i/s. Repli automatique sur Blender si three.js/Chrome absents (installation du runtime Ciné lancée en arrière-plan), si erreur, ou avec `CLIPOA_FAST3D=0`.

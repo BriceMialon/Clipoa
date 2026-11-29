@@ -15,12 +15,11 @@ Modèle :
 
 ---
 
-## 2026-11-29 14:40 — Claude — Rendu 3D rapide three.js (tous les styles Blender)
-- Branche / PR : claude/project-thread-r8xpaq (brouillon)
-- En cours : nouveau moteur `core/fast3d_render.py` + `core/fast3d/scene.js` qui remplace Blender pour Roblox, Stickman, Explainer et Fête en folie (même décor JSON, GLB du kit, repli Blender). Voir HISTORIQUE.
-- Fichiers touchés : core/fast3d/*, core/fast3d_render.py, core/pipeline.py (`_render_fast3d`), tests/test_fast3d.py, docs
-- Prochaine étape : fabrications réelles sur le Mac pour mesurer le temps et juger l'image face à Blender.
-- Attention : désactivable par `CLIPOA_FAST3D=0`.
+## 2026-11-29 15:25 — Claude — Rendu 3D rapide three.js + voix française conçue (fusionné)
+- Branche / PR : claude/project-thread-r8xpaq, PR #24 fusionnée dans main
+- Fait : moteur `core/fast3d_render.py` + `core/fast3d/scene.js` à la place de Blender pour Roblox, Stickman, Explainer, Fête en folie (repli Blender, `CLIPOA_FAST3D=0` coupe) ; marche aussi sans Blender installé (`ShortCrewPipeline._can_render_3d`). Mesuré sur le Mac : 33 s de Stickman rendues en 19 s. Corrections après 3 vidéos test (ciel, bonnet, lunettes, liseré de nuit, enseigne CTA, textes en double).
+- Voix : bouton « Créer ma voix française » dans Mes voix (`core/voice_design.py`, routes `/api/elevenlabs/design-voice` et `save-voice`) : voix conçue sur le compte de l'utilisateur, acceptée par l'API même en offre gratuite (les voix de la bibliothèque y sont refusées).
+- Restes connus : pose « assis » en Stickman, sol de nuit vide, objets absents de PROP_KINDS (fusée, ciseaux…).
 
 ## 2026-11-28 13:10 — Claude — Style « Carte animée » (géographie)
 - Branche / PR : claude/project-thread-u5zcp0 (brouillon)
