@@ -4,6 +4,13 @@
 
 Détail des fonctions, déplacé de CLAUDE.md le 26/11/2026 pour qu'il reste court. Chercher ici (grep) avant de modifier une fonction ; ajouter les nouveautés ici, pas dans CLAUDE.md.
 
+## Rendu 3D rapide three.js pour Roblox Haute qualité (29/11/2026)
+- Inspiré de l'approche du « kit 3D » ShortLime (l'IA décrit, un moteur temps réel rend en local) ; rien de leur kit n'est repris.
+- `core/fast3d_render.py` + `core/fast3d/` (fast3d.html, scene.js) : même décor JSON que Blender (`scene_designer.design_scene`), modèles `assets/blender_kit/*.glb`, rendu dans Chrome sans fenêtre (Playwright) en 720x1280 @ 24 i/s, occlusion ambiante GTAO, ombres douces, étalonnage. Aucun code IA exécuté (données seulement), donc autorisé en édition public.
+- Branché dans `ShortCrewPipeline._render_fast3d` : seulement style `roblox` + qualité `hq` (remplace EEVEE). Repli automatique sur Blender si three.js/Chrome absents (installation du runtime Ciné lancée en arrière-plan), si erreur, ou avec `CLIPOA_FAST3D=0`. Stickman, Explainer, Fête en folie et Rapide restent sur Blender.
+- Visages : l'autocollant du GLB est caché et remplacé par une texture dessinée par émotion (+ bouche qui parle sur les mots, clignements). Membres articulés comme dans `scene_kit_bpy._rig_glb_char`.
+- Tests : `tests/test_fast3d.py`. À valider sur le Mac : durée réelle et rendu visuel par rapport à EEVEE.
+
 ## Pub fictive dans les scripts (28/11/2026)
 - Cause : un clic sur un exemple de la fiche Entreprise (« Coiffeur » = « Atelier Nuance ») l'enregistrait comme personnalité active, puis chaque script finissait en pub pour ce commerce fictif.
 - Correctif : `build_personality_prompt_block` et le brief concurrents ignorent une fiche vide ou dont le nom est celui d'un exemple (`is_example_profile`) ; les exemples remplissent le formulaire sans l'enregistrer (nom laissé vide).

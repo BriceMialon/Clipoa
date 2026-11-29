@@ -206,6 +206,9 @@ class ShortCrewPipeline:
                 pass
             _p(60, f"🧊 [3/4] Construction Blender ({len(spec.get('locations') or [])} lieux, {len(plan.get('shots') or [])} plans, style {style})...")
             quality = "fast" if (plugin or {}).get("_render_quality") == "fast" else "hq"
+            fast3d = cls._render_fast3d(session_id, spec, plan, words, audio_dur_sec, out_dir, style, quality, _p)
+            if fast3d:
+                return fast3d
             BlenderEngine.create_scene_from_spec(spec, plan.get("shots") or [], py_script, audio_dur_sec, style=style, words=words, quality=quality)
             with ticking(_p, 61, 86, max(60, total_frames * 1.5), "🧊 [3/4] Rendu Blender en cours"):
                 ok = BlenderEngine.render_script(py_script, bg_out, frames=total_frames, progress_cb=_blender_prog)
@@ -225,6 +228,34 @@ class ShortCrewPipeline:
         except Exception as e:
             print(f"⚠️ Rendu Blender ignoré ({e}).")
         return None
+
+    @staticmethod
+    def _render_fast3d(session_id, spec, plan, words, audio_dur_sec, out_dir, style, quality, prog) -> Optional[str]:
+        """Roblox en Haute qualité : rendu three.js (core/fast3d_render.py) au lieu d'EEVEE, même décor JSON.
+        None = passer par Blender (moteur pas encore installé, désactivé ou en échec)."""
+        try:
+            from core import fast3d_render
+        except Exception:
+            return None
+        if not fast3d_render.wants(style, quality):
+            return None
+        if not fast3d_render.is_available():
+            fast3d_render.ensure_installed_async()  # prêt pour la prochaine vidéo
+            return None
+
+        def _f3(cur: int, tot: int):
+            prog(61 + int(round(25 * min(1.0, cur / max(1, tot)))), f"🧊 [3/4] Rendu 3D rapide… image {cur}/{tot}")
+
+        try:
+            prog(61, f"🧊 [3/4] Rendu 3D rapide ({len(spec.get('locations') or [])} lieux, {len(plan.get('shots') or [])} plans)…")
+            r = fast3d_render.render(spec, plan.get("shots") or [], words, audio_dur_sec,
+                                     str(out_dir / f"{session_id}_fast3d_bg.mp4"), progress=_f3)
+            print(f"✅ Rendu 3D rapide : {r['frames']} images en {r['seconds']} s {r.get('warnings') or ''}")
+            return r["path"]
+        except Exception as e:
+            print(f"⚠️ Rendu 3D rapide échoué ({e}) : rendu Blender à la place.")
+            prog(61, f"⚠️ Rendu 3D rapide indisponible ({str(e)[:90]}) — rendu Blender à la place")
+            return None
 
     @staticmethod
     def _finalize_outputs(video_path: str, plan: Dict[str, Any], result: Dict[str, Any]) -> None:
