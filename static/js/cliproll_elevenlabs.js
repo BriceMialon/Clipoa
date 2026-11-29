@@ -129,6 +129,9 @@
           "valide ici des voix de ton compte.</p>" : "") +
         '<label class="ob-line">Vitesse de la voix <input type="number" id="el-speed" min="0.95" max="1.15" step="0.01" value="' +
         esc((cfg.speed || 1.08).toFixed(2)) + '" style="width:5em"> <span class="ob-muted">1,08 = un peu plus vif que normal</span></label>' +
+        '<p class="ob-line"><button type="button" class="btn btn-ghost btn-sm" id="el-design" data-p="narrateur">🎙️ Créer ma voix française (homme)</button> ' +
+        '<button type="button" class="btn btn-ghost btn-sm" id="el-design-f" data-p="narratrice">🎙️ (femme)</button> ' +
+        '<span class="ob-muted">marche aussi avec un compte ElevenLabs gratuit</span></p><div id="el-design-out"></div>' +
         '<div class="el-voices" style="max-height:52vh;overflow:auto">' + (rows || "<p>Aucune voix sur ce compte.</p>") + "</div></div>" +
         '<div class="ob-foot"><button type="button" class="btn btn-ghost btn-sm" id="el-back">Retour</button>' +
         '<button type="button" class="btn btn-coral" id="el-save">Enregistrer</button></div>';
@@ -137,6 +140,7 @@
         b.onclick = function () { if (audio) audio.pause(); audio = new Audio(b.dataset.u); audio.play(); };
       });
       $("el-back").onclick = open;
+      [$("el-design"), $("el-design-f")].forEach(function (btn) { btn.onclick = function () { designVoice(btn.dataset.p, $("el-design-out")); }; });
       $("el-save").onclick = function () {
         var out = [];
         Array.prototype.forEach.call(m.querySelectorAll(".el-voice"), function (row) {
@@ -151,6 +155,28 @@
           open();
         });
       };
+    });
+  }
+
+  // Voix conçue sur le compte de l'utilisateur : les voix de la bibliothèque (Orion…) sont refusées aux comptes gratuits
+  function designVoice(preset, box) {
+    box.innerHTML = '<p class="ob-muted">ElevenLabs prépare 3 essais de voix (quelques crédits, environ 20 s)…</p>';
+    json("/api/elevenlabs/design-voice", { preset: preset }).then(function (d) {
+      if (d.error) { box.innerHTML = '<p class="ob-muted">⚠️ ' + esc(d.error) + "</p>"; return; }
+      box.innerHTML = "<p>Écoute les 3 essais et garde ton préféré :</p>" + d.previews.map(function (p, i) {
+        return '<div class="ob-line"><audio controls preload="none" src="' + esc(p.audio) + '"></audio> ' +
+          '<button type="button" class="btn btn-coral btn-xs el-keep" data-g="' + esc(p.generated_voice_id) + '">Garder la ' + (i + 1) + "</button></div>";
+      }).join("");
+      Array.prototype.forEach.call(box.querySelectorAll(".el-keep"), function (b) {
+        b.onclick = function () {
+          b.disabled = true;
+          json("/api/elevenlabs/save-voice", { generated_voice_id: b.dataset.g, preset: preset }).then(function (r) {
+            if (r.error) { b.disabled = false; return say(r.error); }
+            say("✓ Voix « " + r.name + " » ajoutée à ton compte et validée pour la narration");
+            roster();
+          });
+        };
+      });
     });
   }
 

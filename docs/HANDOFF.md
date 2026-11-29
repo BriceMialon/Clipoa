@@ -15,6 +15,12 @@ Modèle :
 
 ---
 
+## 2026-11-29 15:25 — Claude — Rendu 3D rapide three.js + voix française conçue (fusionné)
+- Branche / PR : claude/project-thread-r8xpaq, PR #24 fusionnée dans main
+- Fait : moteur `core/fast3d_render.py` + `core/fast3d/scene.js` à la place de Blender pour Roblox, Stickman, Explainer, Fête en folie (repli Blender, `CLIPOA_FAST3D=0` coupe) ; marche aussi sans Blender installé (`ShortCrewPipeline._can_render_3d`). Mesuré sur le Mac : 33 s de Stickman rendues en 19 s. Corrections après 3 vidéos test (ciel, bonnet, lunettes, liseré de nuit, enseigne CTA, textes en double).
+- Voix : bouton « Créer ma voix française » dans Mes voix (`core/voice_design.py`, routes `/api/elevenlabs/design-voice` et `save-voice`) : voix conçue sur le compte de l'utilisateur, acceptée par l'API même en offre gratuite (les voix de la bibliothèque y sont refusées).
+- Restes connus : pose « assis » en Stickman, sol de nuit vide, objets absents de PROP_KINDS (fusée, ciseaux…).
+
 ## 2026-11-28 13:10 — Claude — Style « Carte animée » (géographie)
 - Branche / PR : claude/project-thread-u5zcp0 (brouillon)
 - En cours : nouveau style `carte_geo` (moteur Geo Kit MIT téléchargé au premier usage, voir HISTORIQUE). Rendu d'exemple sur le Mac dans le worktree `../cliproll-claude-geo`.

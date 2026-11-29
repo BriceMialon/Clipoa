@@ -99,6 +99,12 @@ class ShortCrewPipeline:
             return "paper2d" if prod.get("character_style") == "flat2d" else "roblox"
         return None
 
+    @staticmethod
+    def _can_render_3d() -> bool:
+        """Décor 3D possible : moteur three.js rapide prêt, ou Blender installé (le moteur rapide suffit, Blender n'est plus obligatoire)."""
+        from core import fast3d_render
+        return fast3d_render.is_available() or BlenderEngine.is_available()
+
     @classmethod
     def render_blender_story(
         cls,
@@ -153,7 +159,7 @@ class ShortCrewPipeline:
             except Exception as e:
                 print(f"⚠️ Dessin à compteur indisponible ({e}) : rendu Explainer 2D à la place.")
                 _p(56, f"⚠️ Dessin à compteur indisponible ({str(e)[:90]}) — rendu Explainer 2D à la place")
-                if not BlenderEngine.is_available():
+                if not cls._can_render_3d():
                     return None
                 style = "explainer2d"
         if style == "geo_map":
@@ -168,7 +174,7 @@ class ShortCrewPipeline:
             except Exception as e:
                 print(f"⚠️ Carte animée indisponible ({e}) : rendu Explainer 2D à la place.")
                 _p(56, f"⚠️ Carte animée indisponible ({str(e)[:90]}) — rendu Explainer 2D à la place")
-                if not BlenderEngine.is_available():
+                if not cls._can_render_3d():
                     return None
                 style = "explainer2d"
         if style == "cine3d":
@@ -204,8 +210,11 @@ class ShortCrewPipeline:
                     json.dump(spec, f, indent=2, ensure_ascii=False)
             except Exception:
                 pass
-            _p(60, f"🧊 [3/4] Construction Blender ({len(spec.get('locations') or [])} lieux, {len(plan.get('shots') or [])} plans, style {style})...")
+            _p(60, f"🧊 [3/4] Construction du décor ({len(spec.get('locations') or [])} lieux, {len(plan.get('shots') or [])} plans, style {style})...")
             quality = "fast" if (plugin or {}).get("_render_quality") == "fast" else "hq"
+            fast3d = cls._render_fast3d(session_id, spec, plan, words, audio_dur_sec, out_dir, style, quality, _p)
+            if fast3d:
+                return fast3d
             BlenderEngine.create_scene_from_spec(spec, plan.get("shots") or [], py_script, audio_dur_sec, style=style, words=words, quality=quality)
             with ticking(_p, 61, 86, max(60, total_frames * 1.5), "🧊 [3/4] Rendu Blender en cours"):
                 ok = BlenderEngine.render_script(py_script, bg_out, frames=total_frames, progress_cb=_blender_prog)
@@ -225,6 +234,35 @@ class ShortCrewPipeline:
         except Exception as e:
             print(f"⚠️ Rendu Blender ignoré ({e}).")
         return None
+
+    @staticmethod
+    def _render_fast3d(session_id, spec, plan, words, audio_dur_sec, out_dir, style, quality, prog) -> Optional[str]:
+        """Styles Blender : rendu three.js (core/fast3d_render.py) au lieu de Blender, même décor JSON.
+        None = passer par Blender (moteur pas encore installé, désactivé ou en échec)."""
+        try:
+            from core import fast3d_render
+        except Exception:
+            return None
+        if not fast3d_render.wants(style, quality):
+            return None
+        if not fast3d_render.is_available():
+            fast3d_render.ensure_installed_async()  # prêt pour la prochaine vidéo
+            return None
+
+        def _f3(cur: int, tot: int):
+            prog(61 + int(round(25 * min(1.0, cur / max(1, tot)))), f"🧊 [3/4] Rendu 3D rapide… image {cur}/{tot}")
+
+        try:
+            prog(61, f"🧊 [3/4] Rendu 3D rapide ({len(spec.get('locations') or [])} lieux, {len(plan.get('shots') or [])} plans)…")
+            r = fast3d_render.render(spec, plan.get("shots") or [], words, audio_dur_sec,
+                                     str(out_dir / f"{session_id}_fast3d_bg.mp4"), style=style, progress=_f3,
+                                     **fast3d_render.settings_for(quality))
+            print(f"✅ Rendu 3D rapide : {r['frames']} images en {r['seconds']} s {r.get('warnings') or ''}")
+            return r["path"]
+        except Exception as e:
+            print(f"⚠️ Rendu 3D rapide échoué ({e}) : rendu Blender à la place.")
+            prog(61, f"⚠️ Rendu 3D rapide indisponible ({str(e)[:90]}) — rendu Blender à la place")
+            return None
 
     @staticmethod
     def _finalize_outputs(video_path: str, plan: Dict[str, Any], result: Dict[str, Any]) -> None:
@@ -551,7 +589,7 @@ class ShortCrewPipeline:
             final_audio_wav = mixres["audio"]
             blender_bg_path = ""
 
-            if not effective_bg and use_blender_3d and (BlenderEngine.is_available() or cls.visual_style_for(plugin) in ("toon_svg", "geo_map")):
+            if not effective_bg and use_blender_3d and (cls._can_render_3d() or cls.visual_style_for(plugin) in ("toon_svg", "geo_map")):
                 bg = cls.render_blender_story(
                     session_id=session_id, script=script, plan=plan, words=mixres.get("words"), plugin=plugin,
                     audio_dur_sec=audio_dur_sec, out_dir=Path(voice_res["audio_wav"]).parent,

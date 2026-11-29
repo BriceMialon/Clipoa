@@ -1252,6 +1252,35 @@ def api_el_roster():
     })
 
 
+@app.route("/api/elevenlabs/design-voice", methods=["POST"])
+def api_el_design_voice():
+    """« Créer ma voix française » : 3 essais conçus par ElevenLabs (rien n'est encore ajouté au compte)."""
+    from core import voice_design
+    data = request.get_json(silent=True) or {}
+    try:
+        previews = voice_design.design(VoiceEngine.get_elevenlabs_key(), str(data.get("preset") or "narrateur"))
+    except voice_design.VoiceDesignError as e:
+        return jsonify({"error": str(e)}), 400
+    except Exception as e:
+        return jsonify({"error": f"Création de voix impossible : {str(e)[:150]}"}), 502
+    return jsonify({"previews": previews, "sample": voice_design.SAMPLE})
+
+
+@app.route("/api/elevenlabs/save-voice", methods=["POST"])
+def api_el_save_voice():
+    """Enregistre l'essai choisi sur le compte ElevenLabs de l'utilisateur et le valide pour la narration."""
+    from core import voice_design
+    data = request.get_json(silent=True) or {}
+    try:
+        res = voice_design.save(VoiceEngine.get_elevenlabs_key(), str(data.get("generated_voice_id") or ""),
+                                str(data.get("preset") or "narrateur"))
+    except voice_design.VoiceDesignError as e:
+        return jsonify({"error": str(e)}), 400
+    except Exception as e:
+        return jsonify({"error": f"Enregistrement impossible : {str(e)[:150]}"}), 502
+    return jsonify(res)
+
+
 @app.route("/api/elevenlabs/disconnect", methods=["POST"])
 def api_el_disconnect():
     """Déconnecte la clé ElevenLabs actuelle pour permettre de changer facilement de compte."""
