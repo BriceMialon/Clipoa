@@ -19,7 +19,7 @@ Remplace tous les crochets `[ ]` par du vrai contenu. Pas de `...`, pas de comme
 ## 1. Fiche projet
 | Champ | Valeur |
 |---|---|
-| Titre | [Titre] |
+| Titre | [50 caractères max, sans hashtag : l'idée la plus forte dès les premiers mots (ex. « Et si ta mère jouait à Roblox ? »), un mot en MAJUSCULES si ça aide] |
 | Idée en une phrase | [Ce qui se passe, en une phrase] |
 | Format choisi | [Ex. conte à la 1re personne, dialogue à deux, tuto face caméra, sketch, pub, liste… et pourquoi en 5 mots] |
 | Ton | [Ex. drôle et absurde, tendre, angoissant, pédagogique, énergique] |
@@ -144,6 +144,16 @@ def _format_mmss(seconds: int) -> str:
     return f"{m}:{s:02d}"
 
 
+ET_SI_TEMPLATE = VIDEO_SCRIPT_TEMPLATE + """
+# MOULE « ET SI… ? » (choisi par l'utilisateur pour cette vidéo)
+- Le titre est une question « Et si… ? » qui touche la vie du spectateur (sa mère, son école, sa ville, son pays).
+- 0:00 : gros plan du visage qui réagit ; la première réplique lit la question du titre telle quelle.
+- Puis l'absurde monte d'un cran à chaque étape (« Jour 1 », « Jour 2 », « Jour 3 »… ou 3 à 5 paliers), chaque palier pire que le précédent.
+- Fin : un retournement inattendu, puis une seule phrase qui demande un commentaire d'UN mot lié à l'histoire.
+- L'histoire, les gags et les personnages sont neufs : seul le moule est imposé.
+"""
+
+
 def list_script_templates() -> List[Dict[str, Any]]:
     """Liste le template par défaut + les modèles de script personnalisés ajoutés par l'utilisateur."""
     built_in = [{
@@ -151,6 +161,11 @@ def list_script_templates() -> List[Dict[str, Any]]:
         "name": "Libre (l'IA choisit le format)",
         "builtin": True,
         "content": VIDEO_SCRIPT_TEMPLATE,
+    }, {
+        "id": "et_si",
+        "name": "Et si… ? (question, escalade, retournement)",
+        "builtin": True,
+        "content": ET_SI_TEMPLATE,
     }]
     with _TPL_LOCK:
         if CUSTOM_TEMPLATES_FILE.exists():
@@ -209,7 +224,7 @@ def save_custom_script_template(name: str, content: str) -> Dict[str, Any]:
 
 def delete_custom_script_template(template_id: str) -> bool:
     tid = (template_id or "").strip()
-    if not tid or tid == "default":
+    if not tid or tid in ("default", "et_si"):
         return False
     with _TPL_LOCK:
         if not CUSTOM_TEMPLATES_FILE.exists():
@@ -253,6 +268,16 @@ def build_script_generation_prompt(
         "Seules exigences : accrocher dès la première phrase avec ce que la demande a de plus fort (jamais une formule toute "
         "faite comme « Dans ma ville… » : chaque vidéo a sa propre première phrase), parler comme à l'oral, une idée claire par phrase, "
         "et des répliques jouables à l'image.\n"
+        "PREMIÈRE IMAGE : dans le fil des Shorts la vidéo démarre seule, sans miniature : le plan 0:00 est la miniature. "
+        "Ouvre sur un visage en gros plan qui remplit l'écran et réagit déjà (choc, peur, fou rire…), jamais sur un plan large "
+        "ou un décor vide. Le titre s'affiche par-dessus.\n"
+        "APPEL À L'ACTION : jamais de « abonne-toi », « like » ni « lien en bio » au milieu (les gens décrochent à cet endroit). "
+        "S'il y en a un, il vient dans la dernière phrase et demande un commentaire d'UN seul mot lié à l'histoire "
+        "(ex. « Commente MAMAN si… »), un mot différent à chaque vidéo.\n"
+        "RÉTENTION : garde la réponse promise par l'accroche pour la fin (les gens partent dès qu'ils l'ont) ; chaque fois "
+        "qu'une question se ferme, ouvre-en une autre (« mais il y a un détail », « le troisième est le pire ») ; si l'idée s'y "
+        "prête, fais que la dernière phrase renvoie à la première pour qu'on revoie la vidéo d'un trait. Quand l'idée laisse le "
+        "choix du cadre, prends-le dans la vie du spectateur (sa ville, son école, sa famille, son pays) : il s'y reconnaît.\n"
         "Écris dans la langue de la demande (français par défaut). Rends le document dans le format ci-dessous, sans rien autour.\n"
         "ORIGINALITÉ : l'histoire part de l'idée de l'utilisateur et rien d'autre. Les objets, décors, structures et exemples cités "
         "dans la Direction Artistique sont des exemples de STYLE, pas des sujets ni des plans imposés : n'en reprends un que s'il sert "
@@ -350,6 +375,8 @@ def extract_title_from_template(markdown_text: str, fallback: str = "Mon Short")
     m = re.search(r"^\|\s*\*{0,2}Titre\*{0,2}\s*\|\s*([^|\n]+?)\s*\|", txt, flags=re.IGNORECASE | re.MULTILINE)
     if m:
         candidate = m.group(1).strip().strip("*_[]«»\"' ")
+        # Pas de hashtag dans le titre d'un Short : il prend la place des premiers mots, les seuls lus dans le fil.
+        candidate = re.sub(r"\s{2,}", " ", re.sub(r"(?<!\w)#[^\W\d_]\w*", "", candidate)).strip()
         if candidate and candidate.lower() != "titre":
             return candidate[:80]
     return (fallback or "Mon Short").strip()[:80]
