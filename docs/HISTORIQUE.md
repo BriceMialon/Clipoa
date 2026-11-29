@@ -10,7 +10,10 @@ Détail des fonctions, déplacé de CLAUDE.md le 26/11/2026 pour qu'il reste cou
 - Branché dans `ShortCrewPipeline._render_fast3d` pour TOUS les styles Blender (roblox, paper2d/Stickman, explainer2d, flat_vector/Fête en folie), en Haute qualité (720x1280, GTAO pour Roblox) comme en Rapide (540x960), 24 i/s. Repli automatique sur Blender si three.js/Chrome absents (installation du runtime Ciné lancée en arrière-plan), si erreur, ou avec `CLIPOA_FAST3D=0`.
 - Par style : Stickman = persos 2D découpés (tête ovale blanche, membres en traits d'encre) toujours face caméra, décor en cel-shading cerné d'encre (coque en espace écran), caméra continue (glissé de 0,6 s entre plans d'un même lieu) ; Explainer = aplats pastel vus de face (pas de plongée ni de dos), collines et soleil ; Fête en folie = aplats saturés, tours néon au fond.
 - Visages : l'autocollant du GLB est caché et remplacé par une texture dessinée par émotion (+ bouche qui parle sur les mots, clignements). Membres articulés comme dans `scene_kit_bpy._rig_glb_char`.
-- Tests : `tests/test_fast3d.py`. À valider sur le Mac : durée réelle et rendu visuel par rapport à EEVEE.
+- Mesure sur le Mac (29/11, Stickman 33 s) : rendu 3D 784 images en 19,4 s ; fabrication complète 3 min 01 dont ~60 % d'appels Claude (script 42 s, décor 34 s, audit 33 s).
+- Corrigé après ce test : bonnet dessiné par-dessus le visage, neige seulement dehors, pièces avec plafond et couleurs de murs/sol adoucies (`soften`), objets de table posés sur une table/un bureau, contours sur normales lissées (`hullGeometry`), mot du plan en haut de l'image, enseignes moins larges et dans le champ, ciel de nuit jamais noir + étoiles, lumière allumée en intérieur, pas de vue aérienne sous un plafond.
+- Limites connues : l'IA ne peut demander que les objets de `PROP_KINDS` (pas d'oreiller, fusée, ciseaux…) ; mots du plan + cartons du montage peuvent faire doublon.
+- Tests : `tests/test_fast3d.py`.
 
 ## Pub fictive dans les scripts (28/11/2026)
 - Cause : un clic sur un exemple de la fiche Entreprise (« Coiffeur » = « Atelier Nuance ») l'enregistrait comme personnalité active, puis chaque script finissait en pub pour ce commerce fictif.

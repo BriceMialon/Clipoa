@@ -204,7 +204,7 @@ class ShortCrewPipeline:
                     json.dump(spec, f, indent=2, ensure_ascii=False)
             except Exception:
                 pass
-            _p(60, f"🧊 [3/4] Construction Blender ({len(spec.get('locations') or [])} lieux, {len(plan.get('shots') or [])} plans, style {style})...")
+            _p(60, f"🧊 [3/4] Construction du décor ({len(spec.get('locations') or [])} lieux, {len(plan.get('shots') or [])} plans, style {style})...")
             quality = "fast" if (plugin or {}).get("_render_quality") == "fast" else "hq"
             fast3d = cls._render_fast3d(session_id, spec, plan, words, audio_dur_sec, out_dir, style, quality, _p)
             if fast3d:
