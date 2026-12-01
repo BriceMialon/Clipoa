@@ -15,6 +15,13 @@ Modèle :
 
 ---
 
+## 2026-11-29 19:30 — Claude — « Maintenir pour publier » ne faisait rien
+- Branche / PR : claude/project-thread-3bofnk (brouillon)
+- Cause : YouTube + TikTok cochés, visibilité TikTok pas choisie → boutons en `disabled` → aucun appui reçu, aucun message. Et décocher TikTok ne les débloquait pas.
+- Fait : `aria-disabled` + `publishBlockReason()` ; l'appui explique ce qui manque (et propose de décocher TikTok) ; `attachHold` accepte `onBlocked`.
+- Fichiers touchés : templates/index.html, static/js/cliproll_moments.js, static/css/cliproll-moments.css, tests/test_ui_moments.py
+- Prochaine étape : Brice relance le serveur et teste.
+
 ## 2026-11-29 18:45 — Claude — Règles « Shorts viraux » (lot 1)
 - Branche / PR : claude/project-thread-5bys6q (brouillon)
 - Fait : 1re image = visage en gros plan qui réagit (prompt script, `scene_designer` + caméras de repli, Roblox, Ciné, three.js) ; plus d'« abonne-toi » au milieu, fin en « Commente UN MOT » ; titre 50 caractères max sans hashtag (hashtags retirés à l'extraction). Source : article X de Matheus Celtic (anecdotique, voir HISTORIQUE).

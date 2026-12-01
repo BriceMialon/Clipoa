@@ -43,6 +43,18 @@ class UiMomentsTest(unittest.TestCase):
     def test_publish_now_is_hold_button(self):
         self.assertIn("ClipRollMoments.holdify(document.getElementById('btn-pub-now')", self.html)
 
+    def test_publish_block_explained_not_silent(self):
+        # Un bouton `disabled` ne reçoit aucun appui : « Maintenir pour publier »
+        # ne faisait rien quand TikTok était coché sans visibilité choisie.
+        js = JS.read_text(encoding="utf-8")
+        self.assertIn("aria-disabled", js)
+        self.assertIn("onBlocked", js)
+        self.assertIn("onBlocked: explainPublishBlock", self.html)
+        self.assertIn("function publishBlockReason()", self.html)
+        self.assertNotIn("b.disabled = blocked", self.html)
+        # Décocher TikTok débloque les boutons.
+        self.assertIn("panel.style.display = 'none'; syncTikTokPanel(); return;", self.html)
+
     def test_old_step_pills_replaced(self):
         self.assertNotIn("2. Voix & Whisper", self.html)
         self.assertIn("ClipRollMoments.stepsHtml(job)", self.html)
