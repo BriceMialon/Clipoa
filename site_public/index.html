@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>ClipRoll — Automatiser tes Shorts &amp; vidéos IA avec Claude</title>
-  <meta name="description" content="Studio Mac &amp; Windows pour automatiser tes Shorts (Roblox 3D, 2D, Docu, Face-cam) avec Claude. 19 €/mois illimité, sans crédits. 1 jour gratuit + −50 %." />
+  <meta name="description" content="Studio Mac &amp; Windows pour automatiser tes Shorts (Roblox 3D, 2D, Docu, Face-cam) avec Claude. Paiement unique dès 39 € (20 places), zéro abonnement, zéro crédit." />
   <meta name="robots" content="index, follow, max-image-preview:large, max-video-preview:-1" />
   <link rel="canonical" href="https://cliproll.app/" />
   <link rel="alternate" hreflang="fr" href="https://cliproll.app/" />
@@ -16,14 +16,14 @@
   <meta property="og:locale" content="fr_FR" />
   <meta property="og:site_name" content="ClipRoll" />
   <meta property="og:url" content="https://cliproll.app/" />
-  <meta property="og:title" content="ClipRoll — Crée et publie tes Shorts en illimité avec Claude" />
-  <meta property="og:description" content="Roblox 3D, Animation 2D, Docu animé, Montage face-cam auto, Équipe IA &amp; publication multi-réseaux. 19 €/mois illimité. Pré-inscription : 1 jour gratuit + -50 % le 1er mois." />
+  <meta property="og:title" content="ClipRoll — Tes Shorts en 2 min. Paiement unique, zéro abonnement." />
+  <meta property="og:description" content="Roblox 3D, Animation 2D, Docu animé, Montage face-cam auto &amp; publication multi-réseaux. Paiement unique dès 39 € (20 premières places) le 4 décembre. Mac &amp; Windows." />
   <meta property="og:image" content="https://cliproll.app/media/og-cliproll.jpg" />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
   <meta name="twitter:card" content="summary_large_image" />
-  <meta name="twitter:title" content="ClipRoll — Automatise tes Shorts &amp; vidéos IA avec Claude" />
-  <meta name="twitter:description" content="Shorts illimités à 19 €/mois. Pré-inscris-toi avant le 4 décembre : 1 jour gratuit + -50 % le 1er mois + -10 % sur l'annuel." />
+  <meta name="twitter:title" content="ClipRoll — Tes Shorts en 2 min. Paiement unique dès 39 €." />
+  <meta name="twitter:description" content="Shorts illimités sans abonnement ni crédits. Pré-inscris-toi avant le 4 décembre pour accéder 1h avant tout le monde aux 20 places à 39 €." />
   <meta name="twitter:image" content="https://cliproll.app/media/og-cliproll.jpg" />
 
   <!-- Structured Data (SEO Rich Results) -->
@@ -54,7 +54,7 @@
         "description": "Studio desktop macOS & Windows pour automatiser la création de contenu et générer des vidéos IA 9:16 (YouTube Shorts, TikTok, Instagram Reels) avec Claude.",
         "offers": {
           "@type": "Offer",
-          "price": "19.00",
+          "price": "39.00",
           "priceCurrency": "EUR",
           "availability": "https://schema.org/PreOrder"
         }
@@ -89,10 +89,10 @@
           },
           {
             "@type": "Question",
-            "name": "Les Shorts sont-ils vraiment illimités à 19 €/mois ?",
+            "name": "ClipRoll est-il vraiment un paiement unique sans abonnement ?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "Oui. ClipRoll tourne directement sur ta machine : aucun compteur de crédits, aucun plafond mensuel, aucun filigrane. En te pré-inscrivant avant le 4 décembre, tu débloques 1 jour gratuit, -50 % sur le 1er mois (9,50 €) et -10 % supplémentaires sur l'annuel (134 €/an)."
+              "text": "Oui. Paiement unique, mises à jour incluses, zéro abonnement et zéro crédit car le rendu tourne directement sur ton Mac ou PC Windows. À la sortie le 4 décembre : 20 places à 39 €, puis 25 à 59 €, 25 à 79 €, puis 99 €."
             }
           }
         ]
@@ -516,6 +516,27 @@
       box-shadow: var(--shadow-md);
     }
 
+    /* PALIERS FOMO */
+    .tiers { display: flex; flex-direction: column; gap: 10px; margin-bottom: 20px; }
+    .tier {
+      display: flex; justify-content: space-between; align-items: center; gap: 12px;
+      padding: 12px 14px; border-radius: 11px; border: 1px solid var(--bd);
+      background: var(--surf-alt);
+    }
+    .tier.hot {
+      background: var(--accent-soft); border-color: var(--accent-bd);
+    }
+    .tier-l { display: flex; flex-direction: column; gap: 2px; }
+    .tier-name { font-weight: 700; font-size: 14px; color: var(--ink); }
+    .tier-sub { font-size: 12px; color: var(--mut); }
+    .tier-price { font-family: var(--disp); font-weight: 800; font-size: 20px; color: var(--ink); white-space: nowrap; }
+    .tier.hot .tier-price { color: var(--accent); }
+    .aff-box {
+      padding: 12px 14px; border-radius: 11px; border: 1px dashed var(--bd-strong);
+      font-size: 13px; color: var(--mut); margin-bottom: 18px; background: var(--surf);
+    }
+    .aff-box strong { color: var(--ink); }
+
     /* FOOTER */
     footer {
       border-top: 1px solid var(--bd);
@@ -572,9 +593,9 @@
     <section class="hero" id="inscription">
       <div class="wrap">
         <div class="hero-top">
-          <div class="kicker">Mac &amp; Windows &nbsp;·&nbsp; Lancement le <strong>4 décembre</strong></div>
-          <h1>Crée et publie tes Shorts <span class="u">en illimité</span>.</h1>
-          <p class="hero-sub">Un studio desktop sur ton ordinateur : scripts avec Claude, Roblox 3D, Animation 2D, Docu et montage face-cam auto. 19 €/mois, zéro crédit.</p>
+          <div class="kicker">Mac &amp; Windows &nbsp;·&nbsp; Paiement unique &nbsp;·&nbsp; Sortie le <strong>4 décembre</strong></div>
+          <h1>Tes Shorts en 2 minutes. <span class="u">Zéro abonnement</span>.</h1>
+          <p class="hero-sub">Un studio desktop sur ton Mac ou PC : scripts avec Claude, Roblox 3D, Animation 2D, Docu et montage face-cam auto. Dès <strong>39 €</strong> en paiement unique, illimité, zéro crédit.</p>
 
           <div class="wl-card">
             <div class="wl-head">
@@ -582,25 +603,25 @@
                 <button type="button" class="on" data-prof="creator">Créateur</button>
                 <button type="button" data-prof="business">Entreprise</button>
               </div>
-              <span class="wl-offer">1 jour gratuit + −50 % le 1er mois</span>
+              <span class="wl-offer">Accès 1h avant · 20 places à 39 €</span>
             </div>
 
             <form id="wl-form" novalidate>
               <input type="text" id="wl-hp" name="website" tabindex="-1" autocomplete="off" style="position:absolute;left:-9999px" aria-hidden="true" />
               <div class="wl-row">
                 <input type="email" id="wl-email" class="wl-input" required placeholder="ton@email.com" aria-label="Ton adresse email" />
-                <button type="submit" class="btn btn-accent" id="wl-btn"><span>Réserver mon offre</span></button>
+                <button type="submit" class="btn btn-accent" id="wl-btn"><span>Réserver mon accès à 39 €</span></button>
               </div>
               <div id="wl-msg" class="wl-msg" role="status" aria-live="polite"></div>
             </form>
 
             <div id="wl-ok" class="wl-ok" role="status">
-              <strong>✓ Place réservée pour le 4 décembre</strong>
-              <span id="wl-ok-sub">Tu recevras ton lien Mac &amp; Windows + 1 jour gratuit + −50 % dès l'ouverture.</span>
+              <strong>✓ Accès prioritaire réservé pour le 4 décembre</strong>
+              <span id="wl-ok-sub">Tu recevras le lien 1h avant l'ouverture publique pour profiter des 20 premières places à 39 € (paiement unique).</span>
             </div>
 
             <div class="wl-meta">
-              <span>Aucune carte demandée · Sans engagement</span>
+              <span id="wl-count-label">Aucune carte · Prévenu 1h avant X</span>
               <span class="cd-inline">J-<span id="cd-d">05</span> · <span id="cd-h">14</span>h <span id="cd-m">22</span>m <span id="cd-s">00</span>s</span>
             </div>
           </div>
@@ -811,7 +832,7 @@
             <span class="vs-tag">Avec ClipRoll</span>
             <h3>1 idée → Short 1080p prêt en pilote auto</h3>
             <ul class="vs-list ok">
-              <li><strong>19 €/mois en illimité</strong> : zéro crédit, zéro filigrane</li>
+              <li><strong>Paiement unique dès 39 €</strong> : zéro abonnement, zéro crédit, zéro filigrane</li>
               <li><strong>Roblox 3D, Animation 2D, Docu &amp; Montage face-cam</strong> inclus</li>
               <li><strong>Équipe IA + Radar 5 Concurrents</strong> pour reprendre ce qui perce</li>
               <li><strong>Publication directe</strong> YouTube Shorts, TikTok, Instagram &amp; Facebook</li>
@@ -826,52 +847,74 @@
     <section id="tarifs" class="band-alt">
       <div class="wrap">
         <div class="sec-head center">
-          <span class="sec-label">Prix</span>
-          <h2>19 €/mois. Shorts illimités.</h2>
-          <p>Un seul abonnement tout compris. Pré-inscris ton email avant le 4 décembre pour tester gratuitement et payer moitié prix le 1er mois.</p>
-        </div>
-
-        <div class="toggle-wrap">
-          <div class="toggle" role="tablist">
-            <button id="btn-monthly" class="active" type="button">Mensuel (−50 % le 1er mois)</button>
-            <button id="btn-annual" type="button">Annuel (−35 % + −10 % liste)</button>
-          </div>
+          <span class="sec-label">Paiement unique · Zéro abonnement</span>
+          <h2>Un seul paiement. Shorts illimités à vie.</h2>
+          <p>Aucun abonnement mensuel, aucun crédit. Prix évolutif par paliers à la sortie du 4 décembre — premier arrivé, premier servi.</p>
         </div>
 
         <div class="p-grid">
           <div class="p-card main">
             <div>
-              <span class="sec-label" style="margin-bottom:4px">Accès complet · Illimité</span>
+              <span class="sec-label" style="margin-bottom:4px">Palier 1 · 20 premières places</span>
               <div class="big-price" id="price-display">
-                <span class="old">19 €</span>9,50 € <small style="font-size:15px;color:var(--mut);font-weight:500">/ 1er mois (puis 19 €/mois)</small>
+                <span class="old">99 €</span>39 € <small style="font-size:15px;color:var(--mut);font-weight:500">paiement unique · à vie</small>
               </div>
-              <p style="font-size:14px;color:var(--mut);margin-bottom:22px" id="price-note">Inclus : 1 jour d'essai gratuit + −50 % sur le 1er mois. Sans engagement.</p>
+              <p style="font-size:14px;color:var(--mut);margin-bottom:22px" id="price-note">Mises à jour incluses. Accès Mac &amp; Windows dès le jour 1.</p>
               <ul class="chk" style="margin-bottom:28px">
-                <li><strong>Shorts illimités</strong> — aucun crédit, aucun plafond mensuel</li>
+                <li><strong>Paiement unique</strong> — zéro abonnement, zéro crédit, zéro plafond</li>
                 <li><strong>Roblox 3D, Animation 2D, Docu &amp; Montage face-cam auto</strong></li>
                 <li>Scripts &amp; hooks avec <strong>Claude</strong> + voix pro / locale gratuite</li>
                 <li><strong>Équipe IA + Radar 5 Concurrents</strong> + Mode Créateur &amp; Entreprise</li>
                 <li>Export <strong>1080p sans filigrane</strong> + publication multi-réseaux</li>
-                <li>Compatible <strong>macOS &amp; Windows</strong> · Annulation en 1 clic</li>
+                <li>Compatible <strong>macOS &amp; Windows</strong> dès le lancement + mises à jour incluses</li>
               </ul>
             </div>
-            <a class="btn btn-accent" href="#inscription" id="tarif-cta" style="width:100%"><span id="buy-label">Bloquer 9,50 € le 1er mois + 1 jour gratuit</span></a>
+            <a class="btn btn-accent" href="#inscription" id="tarif-cta" style="width:100%"><span id="buy-label">Bloquer mon accès prioritaire à 39 € →</span></a>
           </div>
 
           <div class="p-card">
             <div>
-              <span class="sec-label" style="margin-bottom:8px">Liste d'attente · Avant le 4 déc.</span>
-              <h3 style="font-family:var(--disp);font-size:22px;margin-bottom:10px;letter-spacing:-0.02em">Pourquoi laisser ton email maintenant ?</h3>
-              <p style="font-size:14.5px;color:var(--mut);margin-bottom:20px">Ces avantages ferment après le lancement du 4 décembre :</p>
-              <ul class="chk" style="margin-bottom:28px">
-                <li><strong>Accès prioritaire</strong> dès l'ouverture des téléchargements</li>
-                <li><strong>1 jour d'essai gratuit</strong> pour tout tester sur ta machine</li>
-                <li><strong>−50 % sur le 1er mois</strong> (9,50 € au lieu de 19 €)</li>
-                <li><strong>−10 % en plus sur l'annuel</strong> (134 € au lieu de 149 €)</li>
-              </ul>
+              <span class="sec-label" style="margin-bottom:8px">Paliers de lancement · 4 décembre</span>
+              <h3 style="font-family:var(--disp);font-size:22px;margin-bottom:10px;letter-spacing:-0.02em">Le prix monte à chaque palier</h3>
+              <p style="font-size:14px;color:var(--mut);margin-bottom:16px">Les pré-inscrits reçoivent le lien <strong>1h avant l'annonce publique sur X</strong>. Palier rempli = palier fermé.</p>
+
+              <div class="tiers">
+                <div class="tier hot">
+                  <div class="tier-l">
+                    <span class="tier-name">Palier 1 · Early Bird (20 places)</span>
+                    <span class="tier-sub">Réservé en priorité à la liste d'attente (−60 %)</span>
+                  </div>
+                  <div class="tier-price">39 €</div>
+                </div>
+                <div class="tier">
+                  <div class="tier-l">
+                    <span class="tier-name">Palier 2 · Lancement (25 places)</span>
+                    <span class="tier-sub">Ouvert dès la fin du Palier 1 (−40 %)</span>
+                  </div>
+                  <div class="tier-price">59 €</div>
+                </div>
+                <div class="tier">
+                  <div class="tier-l">
+                    <span class="tier-name">Palier 3 · Public (25 places)</span>
+                    <span class="tier-sub">Dernier palier avant tarif normal (−20 %)</span>
+                  </div>
+                  <div class="tier-price">79 €</div>
+                </div>
+                <div class="tier">
+                  <div class="tier-l">
+                    <span class="tier-name">Tarif normal</span>
+                    <span class="tier-sub">Paiement unique · mises à jour incluses</span>
+                  </div>
+                  <div class="tier-price">99 €</div>
+                </div>
+              </div>
+
+              <div class="aff-box">
+                <strong>Affiliation 30 % incluse :</strong> chaque utilisateur peut recommander ClipRoll et toucher 30 % par vente.
+              </div>
             </div>
             <div>
-              <a class="btn btn-primary" href="#inscription" id="founder-cta" style="width:100%">Bloquer mes réductions gratuitement →</a>
+              <a class="btn btn-primary" href="#inscription" id="founder-cta" style="width:100%">Être prévenu 1h avant tout le monde →</a>
               <p style="font-size:12.5px;color:var(--faint);text-align:center;margin-top:10px">Aucune carte demandée · Zéro spam</p>
             </div>
           </div>
@@ -896,12 +939,12 @@
             <p>ClipRoll intègre nativement Claude pour écrire tes scripts, concevoir tes storyboards et piloter ton Équipe IA (scénario, réalisation, analyse de tes concurrents et statistiques) directement depuis ton Mac ou ton PC Windows.</p>
           </details>
           <details>
-            <summary>Pourquoi c'est 19 €/mois en illimité alors que les autres outils facturent aux crédits ?</summary>
-            <p>Parce que le rendu vidéo tourne directement sur ton ordinateur au lieu de louer des serveurs cloud hors de prix. Résultat : zéro limite de Shorts, zéro filigrane, et toutes tes vidéos restent 100 % chez toi.</p>
+            <summary>C'est vraiment un paiement unique sans abonnement ni crédits ?</summary>
+            <p>Oui. Tu payes une seule fois, mises à jour incluses. Le rendu vidéo tourne directement sur ton ordinateur (Mac ou Windows) au lieu de louer des serveurs cloud hors de prix : zéro limite de Shorts, zéro filigrane, et toutes tes vidéos restent 100 % chez toi.</p>
           </details>
           <details>
-            <summary>Comment je reçois mon jour gratuit et mes réductions (−50 % / −10 %) ?</summary>
-            <p>En laissant ton email sur cette page avant le 4 décembre. Le jour de la sortie, tu reçois un email unique avec ton lien de téléchargement (macOS &amp; Windows) et tes codes promo personnels.</p>
+            <summary>Comment profiter des 20 premières places à 39 € le 4 décembre ?</summary>
+            <p>En laissant ton email sur cette page avant le 4 décembre. Le jour de la sortie, tu reçois le lien d'accès 1h avant l'annonce publique sur X. Une fois les 20 places à 39 € parties, le prix passe automatiquement à 59 € (25 places), puis 79 € (25 places), puis 99 €.</p>
           </details>
         </div>
       </div>
@@ -911,12 +954,12 @@
     <section class="band-alt" style="padding:64px 0">
       <div class="wrap">
         <div class="final-box">
-          <span class="sec-label">Sortie le 4 décembre</span>
-          <h2 style="margin-bottom:10px">Prêt à automatiser tes Shorts ?</h2>
-          <p style="color:var(--mut);max-width:480px;margin:0 auto 24px">Entre ton email maintenant pour recevoir 1 jour gratuit, −50 % sur le 1er mois et −10 % sur l'annuel dès l'ouverture.</p>
+          <span class="sec-label">Sortie le 4 décembre · 20 places à 39 €</span>
+          <h2 style="margin-bottom:10px">Prêt à créer tes Shorts en 2 minutes ?</h2>
+          <p style="color:var(--mut);max-width:480px;margin:0 auto 24px">Entre ton email maintenant pour recevoir le lien 1h avant tout le monde le 4 décembre et tenter de choper une des 20 places à 39 € (paiement unique).</p>
           <form id="wl-form-bottom" style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;max-width:460px;margin:0 auto" novalidate>
             <input type="email" id="wl-email-2" class="wl-input" required placeholder="ton@email.com" aria-label="Ton adresse email" />
-            <button type="submit" class="btn btn-accent" id="wl-btn-2"><span>Bloquer −50 %</span></button>
+            <button type="submit" class="btn btn-accent" id="wl-btn-2"><span>Accès 1h avant (39 €)</span></button>
           </form>
           <div id="wl-msg-2" style="margin-top:10px;font-size:13.5px;color:var(--ok);min-height:20px" role="status" aria-live="polite"></div>
         </div>
@@ -1015,21 +1058,13 @@
       };
     });
 
-    // 4. Toggle Tarifs Mensuel / Annuel
-    var bm = document.getElementById("btn-monthly"), ba = document.getElementById("btn-annual");
-    var pd = document.getElementById("price-display"), pn = document.getElementById("price-note"), bl = document.getElementById("buy-label");
-    bm.onclick = function () {
-      bm.classList.add("active"); ba.classList.remove("active");
-      pd.innerHTML = '<span class="old">19 €</span>9,50 € <small style="font-size:15px;color:var(--mut);font-weight:500">/ 1er mois (puis 19 €/mois)</small>';
-      pn.textContent = "Inclus : 1 jour d'essai gratuit + −50 % sur le 1er mois. Sans engagement.";
-      bl.textContent = "Bloquer 9,50 € le 1er mois + 1 jour gratuit";
-    };
-    ba.onclick = function () {
-      ba.classList.add("active"); bm.classList.remove("active");
-      pd.innerHTML = '<span class="old">149 €</span>134 € <small style="font-size:15px;color:var(--mut);font-weight:500">/ an (soit 11,17 €/mois)</small>';
-      pn.textContent = "Inclus : 1 jour d'essai gratuit + −10 % supplémentaires sur le plan annuel.";
-      bl.textContent = "Bloquer 134 €/an + 1 jour gratuit";
-    };
+    // 4. Compteur réel de pré-inscrits (/api/waitlist/count) + focus CTA
+    fetch("/api/waitlist/count").then(function (r) { return r.json(); }).then(function (d) {
+      var lbl = document.getElementById("wl-count-label");
+      if (lbl && d && typeof d.total === "number" && d.total >= 5) {
+        lbl.textContent = d.total + " pré-inscrits · Prévenu 1h avant X";
+      }
+    }).catch(function () {});
 
     ["tarif-cta", "founder-cta"].forEach(function (id) {
       var e = document.getElementById(id);
@@ -1071,9 +1106,9 @@
       try {
         var d = await submitWaitlist(email, hp && hp.value, "hero");
         form.style.display = "none"; ok.style.display = "block";
-        if (d.already_registered && oks) oks.textContent = "Cet email est déjà inscrit — ton offre de lancement du 4 décembre est bien bloquée.";
+        if (d.already_registered && oks) oks.textContent = "Cet email est déjà inscrit — tu recevras bien le lien 1h avant l'ouverture le 4 décembre (20 places à 39 €).";
       } catch (e) { msg.textContent = e.message; }
-      finally { btn.disabled = false; btn.querySelector("span").textContent = "Réserver mon offre"; }
+      finally { btn.disabled = false; btn.querySelector("span").textContent = "Réserver mon accès à 39 €"; }
     };
 
     var f2 = document.getElementById("wl-form-bottom"), em2 = document.getElementById("wl-email-2"), btn2 = document.getElementById("wl-btn-2"), msg2 = document.getElementById("wl-msg-2");
@@ -1085,10 +1120,10 @@
       try {
         var d = await submitWaitlist(email, "", "footer");
         msg2.style.color = "var(--ok)";
-        msg2.textContent = d.already_registered ? "✓ Déjà inscrit ! Ton offre de lancement est bien bloquée." : "✓ C'est bloqué ! Tu recevras ton accès + −50 % le 4 décembre.";
+        msg2.textContent = d.already_registered ? "✓ Déjà inscrit ! Tu recevras le lien 1h avant le 4 décembre." : "✓ C'est réservé ! Tu recevras le lien 1h avant tout le monde le 4 décembre (20 places à 39 €).";
         em2.value = "";
       } catch (e) { msg2.style.color = "#E11D48"; msg2.textContent = e.message; }
-      finally { btn2.disabled = false; btn2.querySelector("span").textContent = "Bloquer −50 %"; }
+      finally { btn2.disabled = false; btn2.querySelector("span").textContent = "Accès 1h avant (39 €)"; }
     };
   })();
   </script>
