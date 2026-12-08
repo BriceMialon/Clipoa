@@ -332,7 +332,7 @@
               <div class="v-card" data-vid="{{ v.id }}" data-validated="{{ '1' if v.validated else '0' }}">
                 <div class="v-frame" onclick="toggleInlinePlay(this)">
                   <button type="button" class="v-expand-btn" onclick="event.stopPropagation(); openTheaterById('{{ v.id }}')" title="Plein écran">⤢</button>
-                  <video src="/stream/{{ v.id }}#t=0.4" preload="metadata" playsinline loop onloadedmetadata="formatVidDur(this)"></video>
+                  <video data-lazy-src="/stream/{{ v.id }}#t=0.4" preload="metadata" playsinline loop onloadedmetadata="formatVidDur(this)"></video>
                   <span class="v-dur" data-dur-badge>0:--</span>
                   <span class="v-play-ind">▶</span>
                 </div>
@@ -711,7 +711,7 @@
               {% for v in renders %}
               <button type="button" class="lib-sc-card" style="--sc-i: {{ loop.index0 % 6 }};" onclick="openTheaterById('{{ v.id }}')">
                 <div class="lib-sc-media">
-                  <video src="/stream/{{ v.id }}#t=0.4" preload="metadata" playsinline muted loop></video>
+                  <video data-lazy-src="/stream/{{ v.id }}#t=0.4" preload="metadata" playsinline muted loop></video>
                   <span class="lib-sc-badge">{{ '✓ Validée' if v.validated else 'À regarder' }}</span>
                   <span class="lib-sc-play" aria-hidden="true">▶</span>
                   <div class="lib-sc-caption">
@@ -750,7 +750,7 @@
               <div class="v-frame" onclick="toggleInlinePlay(this)">
                 <span class="v-score">★ {{ v.audit.score_global or '9/10' }}</span>
                 <button type="button" class="v-expand-btn" onclick="event.stopPropagation(); openTheaterById('{{ v.id }}')" title="Regarder en grand">⤢</button>
-                <video src="/stream/{{ v.id }}#t=0.4" preload="metadata" playsinline loop onloadedmetadata="formatVidDur(this)"></video>
+                <video data-lazy-src="/stream/{{ v.id }}#t=0.4" preload="metadata" playsinline loop onloadedmetadata="formatVidDur(this)"></video>
                 <span class="v-dur" data-dur-badge>0:--</span>
                 <span class="v-play-ind">▶</span>
               </div>
@@ -2121,9 +2121,28 @@
       if (badge) badge.textContent = `${m}:${s}`;
     }
 
+    // Vignettes vidéo chargées seulement quand elles deviennent visibles : avant, les 3 listes
+    // (accueil, Mes vidéos, Publier) lançaient ~115 requêtes /stream au chargement de la page.
+    function loadLazyVideo(v) {
+      if (v && v.dataset.lazySrc && !v.getAttribute('src')) v.src = v.dataset.lazySrc;
+    }
+    const lazyVideoObserver = ('IntersectionObserver' in window)
+      ? new IntersectionObserver(entries => entries.forEach(e => {
+          if (e.isIntersecting) { loadLazyVideo(e.target); lazyVideoObserver.unobserve(e.target); }
+        }), { rootMargin: '300px' })
+      : null;
+    function observeLazyVideos(root) {
+      (root || document).querySelectorAll('video[data-lazy-src]:not([src])').forEach(v => {
+        if (lazyVideoObserver) lazyVideoObserver.observe(v); else loadLazyVideo(v);
+      });
+    }
+    document.addEventListener('DOMContentLoaded', () => observeLazyVideos());
+    if (document.readyState !== 'loading') setTimeout(() => observeLazyVideos(), 0);
+
     function toggleInlinePlay(frameEl) {
       const vid = frameEl.querySelector('video');
       if (!vid) return;
+      loadLazyVideo(vid);
       document.querySelectorAll('.v-frame video').forEach(other => {
         if (other !== vid && !other.paused) {
           other.pause();

@@ -22,5 +22,15 @@ class YtDlpErrorTests(unittest.TestCase):
         self.assertEqual(CompetitorScraper._clean_stderr(None), "")
 
 
+
+class AvatarExpiryTests(unittest.TestCase):
+    def test_signed_tiktok_avatar_expiry(self):
+        from core.workspace import _avatar_expired
+        self.assertTrue(_avatar_expired("https://p16.tiktokcdn-eu.com/a.jpeg?dr=1&x-expires=1796000000&x-signature=z", now=1796500000))
+        self.assertFalse(_avatar_expired("https://p16.tiktokcdn-eu.com/a.jpeg?x-expires=1796000000", now=1795000000))
+        self.assertFalse(_avatar_expired("https://yt3.ggpht.com/abc=s88"))
+        self.assertFalse(_avatar_expired(""))
+
+
 if __name__ == "__main__":
     unittest.main()
