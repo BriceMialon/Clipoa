@@ -45,6 +45,27 @@ class KeyFormatTests(unittest.TestCase):
         self.assertEqual(lic.normalize_key("CLIPOA-AB12"), "")
         self.assertEqual(lic.normalize_key("x; rm -rf"), "")
 
+    def test_server_down_gives_readable_error(self):
+        import requests
+        d = tempfile.mkdtemp()
+        try:
+            m = lic.LicenseManager(d, server_url="https://licence.invalid", pubkey_hex="")
+            down = mock.Mock(status_code=404, text="error code: 1042")
+            down.json.side_effect = ValueError("pas du JSON")
+            with mock.patch("requests.post", return_value=down):
+                with self.assertRaisesRegex(RuntimeError, "injoignable"):
+                    m._post("/license/link", {})
+            with mock.patch("requests.post", side_effect=requests.ConnectionError("dns")):
+                with self.assertRaisesRegex(RuntimeError, "injoignable"):
+                    m._post("/license/link", {})
+            refused = mock.Mock(status_code=400)
+            refused.json.return_value = {"error": "Clé inconnue."}
+            with mock.patch("requests.post", return_value=refused):
+                with self.assertRaisesRegex(RuntimeError, "Clé inconnue"):
+                    m._post("/license/activate", {})
+        finally:
+            shutil.rmtree(d, ignore_errors=True)
+
 
 @unittest.skipUnless(HAVE_CRYPTO, "cryptography absent")
 class TokenTests(unittest.TestCase):

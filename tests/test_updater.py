@@ -96,3 +96,62 @@ class UpdaterTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class UpdaterEndToEndTests(unittest.TestCase):
+    """Cycle complet vérification → téléchargement → installation → bascule, servi en local (audit 08/12/2026)."""
+
+    def setUp(self):
+        import hashlib
+        import http.server
+        import threading
+        from functools import partial
+        self.tmp = Path(tempfile.mkdtemp()).resolve()
+        self.home = self.tmp / "Clipoa"
+        self.cur = self.home / "versions" / "0.1.0"
+        self.cur.mkdir(parents=True)
+        (self.home / "app").symlink_to("versions/0.1.0")
+        (self.cur / "requirements.txt").write_text("flask\n")
+        self.srv_dir = self.tmp / "srv"
+        self.srv_dir.mkdir()
+        pkg = self.srv_dir / "clipoa-0.2.0.tar.gz"
+        _tar(pkg, [("release.json", json.dumps({"version": "0.2.0", "platform": "macos-arm64"}).encode()),
+                   ("requirements.txt", b"flask\n"), ("app.py", b"print('v2')\n")])
+        self.sha = hashlib.sha256(pkg.read_bytes()).hexdigest()
+        handler = partial(http.server.SimpleHTTPRequestHandler, directory=str(self.srv_dir))
+        handler.log_message = lambda *a, **k: None
+        self.httpd = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
+        threading.Thread(target=self.httpd.serve_forever, daemon=True).start()
+        url = f"http://127.0.0.1:{self.httpd.server_address[1]}"
+        (self.cur / "release.json").write_text(json.dumps({"version": "0.1.0", "update_url": url, "platform": "macos-arm64"}))
+        updater._CACHE.update(at=0.0, info=None)
+
+    def tearDown(self):
+        self.httpd.shutdown()
+        self.httpd.server_close()
+
+    def _latest(self, sha):
+        (self.srv_dir / "latest.json").write_text(json.dumps({
+            "version": "0.2.0", "platform": "macos-arm64", "url": "clipoa-0.2.0.tar.gz", "sha256": sha, "notes": "test"}))
+
+    def test_full_update_cycle(self):
+        from unittest.mock import patch
+        self._latest(self.sha)
+        with patch.object(updater, "BASE_DIR", self.cur), patch.object(updater, "is_store_app", return_value=False):
+            info = updater.check(force=True)
+            self.assertTrue(info["enabled"])
+            self.assertTrue(info["available"])
+            self.assertEqual(info["latest"], "0.2.0")
+            updater._apply(info)
+        self.assertEqual(os.readlink(self.home / "app"), "versions/0.2.0")
+        self.assertEqual((self.home / "versions" / "0.2.0" / "app.py").read_text(), "print('v2')\n")
+        self.assertTrue((self.home / "versions" / "0.1.0").exists())  # version en cours gardée
+        self.assertFalse(list((self.home / "versions").glob(".tmp-*")))
+
+    def test_corrupted_package_is_refused(self):
+        from unittest.mock import patch
+        self._latest("0" * 64)
+        with patch.object(updater, "BASE_DIR", self.cur), patch.object(updater, "is_store_app", return_value=False):
+            with self.assertRaises(RuntimeError):
+                updater._apply(updater.check(force=True))
+        self.assertEqual(os.readlink(self.home / "app"), "versions/0.1.0")

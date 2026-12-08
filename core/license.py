@@ -254,13 +254,20 @@ class LicenseManager:
     # -- réseau -----------------------------------------------------------------
     def _post(self, path: str, body: Dict[str, Any]) -> Dict[str, Any]:
         import requests
-        r = requests.post(self.server + path, json=body, timeout=15)
+        unreachable = "Serveur de licence injoignable pour le moment. Vérifie ta connexion Internet et réessaie dans quelques minutes."
+        try:
+            r = requests.post(self.server + path, json=body, timeout=15)
+        except requests.RequestException:
+            raise RuntimeError(unreachable)
         try:
             data = r.json()
         except Exception:
             data = {}
         if r.status_code >= 400:
-            raise RuntimeError(data.get("error") or f"Serveur de licence : HTTP {r.status_code}")
+            # 404 / 5xx sans réponse JSON : serveur absent ou en panne, pas une erreur de l'utilisateur
+            if not (isinstance(data, dict) and data.get("error")) and (r.status_code == 404 or r.status_code >= 500):
+                raise RuntimeError(unreachable)
+            raise RuntimeError((data.get("error") if isinstance(data, dict) else "") or f"Serveur de licence : HTTP {r.status_code}")
         return data
 
     def activate(self, raw_key: str) -> Dict[str, Any]:
