@@ -900,9 +900,15 @@
                     {{ brand(key, acc.short_name, acc.color, 20) }}
                     <span>{{ acc.short_name }}</span>
                   </div>
+                  {% if acc.needs_reconnect %}
+                  <div style="font-size:12px; margin-top:3px; color:var(--danger); font-weight:600;" title="{{ acc.short_name }} a refusé le renouvellement de l'accès : reconnecte le compte pour pouvoir publier.">
+                    ⚠ {{ acc.label }} · à reconnecter
+                  </div>
+                  {% else %}
                   <div style="font-size:12px; margin-top:3px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; color:{{ 'var(--ok)' if acc.auto_api else 'var(--muted)' }};">
                     {{ '✓ ' ~ acc.label if acc.auto_api else 'Non connecté' }}
                   </div>
+                  {% endif %}
                   {% if acc.auto_api and acc.accounts|length > 1 %}
                   <select class="input-sm" title="Changer de compte {{ acc.short_name }}" style="margin-top:6px; padding:4px 8px; font-size:12px; max-width:100%;" data-plat="{{ key }}" onchange="switchSocialAccount(this.dataset.plat, this.value)">
                     {% for a in acc.accounts %}
@@ -918,7 +924,12 @@
                   </select>
                   {% endif %}
                 </div>
-                {% if acc.auto_api %}
+                {% if acc.needs_reconnect %}
+                <div style="display:flex; gap:5px; flex-shrink:0;">
+                  <button type="button" class="btn btn-coral btn-sm" data-plat="{{ key }}" data-ready="{{ '1' if acc.oauth_ready else '0' }}" onclick="connectSocialOAuth(this.dataset.plat, 'auto', this.dataset.ready === '1')">Reconnecter</button>
+                  <button type="button" class="btn btn-ghost btn-xs" data-plat="{{ key }}" data-label="{{ acc.label }}" onclick="disconnectSocial(this.dataset.plat, this.dataset.label)" title="Retirer ce compte de ClipRoll">✕</button>
+                </div>
+                {% elif acc.auto_api %}
                 <div style="display:flex; gap:5px; flex-shrink:0;">
                   <button type="button" class="btn btn-ghost btn-xs" data-plat="{{ key }}" data-ready="{{ '1' if acc.oauth_ready else '0' }}" onclick="connectSocialOAuth(this.dataset.plat, 'auto', this.dataset.ready === '1')" title="Ajouter un autre compte {{ acc.short_name }}">＋</button>
                   <button type="button" class="btn btn-ghost btn-xs" data-plat="{{ key }}" data-label="{{ acc.label }}" onclick="disconnectSocial(this.dataset.plat, this.dataset.label)" title="Retirer ce compte de ClipRoll">✕</button>
@@ -956,7 +967,7 @@
                   {% for key, acc in social_accounts.items() %}
                   <div class="plat-pill {{ 'selected' if acc.auto_api else '' }}" data-plat="{{ key }}" data-oauth="{{ acc.oauth_provider }}" data-ready="{{ '1' if acc.oauth_ready else '0' }}" data-connected="{{ '1' if acc.auto_api else '0' }}" style="{{ '' if acc.auto_api else 'opacity:0.78; border-style:dashed;' }}" onclick="togglePulsePlatform(this)">
                     <span style="display:inline-flex; align-items:center; gap:6px;">{{ brand(key, acc.short_name, acc.color, 18) }}{{ acc.short_name }}</span>
-                    <div style="font-size:11px; font-weight:600; color:{{ 'var(--ok)' if acc.auto_api else 'var(--accent)' }}; margin-top:2px;">{{ ('✓ ' ~ acc.label) if acc.auto_api else 'Brancher →' }}</div>
+                    <div style="font-size:11px; font-weight:600; color:{{ 'var(--danger)' if acc.needs_reconnect else ('var(--ok)' if acc.auto_api else 'var(--accent)') }}; margin-top:2px;">{{ '⚠ À reconnecter' if acc.needs_reconnect else (('✓ ' ~ acc.label) if acc.auto_api else 'Brancher →') }}</div>
                   </div>
                   {% endfor %}
                 </div>
@@ -1410,7 +1421,9 @@
               <button type="button" class="social-connect-pill" data-plat="{{ key }}" data-ready="{{ '1' if acc.oauth_ready else '0' }}" onclick="connectSocialOAuth(this.dataset.plat, 'reglages', this.dataset.ready === '1')">
                 {{ brand(key, acc.short_name, acc.color, 18) }}
                 <span>{{ acc.short_name }}</span>
-                {% if acc.auto_api %}
+                {% if acc.needs_reconnect %}
+                <span style="color:var(--danger); font-size:12px;">⚠ À reconnecter</span>
+                {% elif acc.auto_api %}
                 <span style="color:var(--ok); font-size:12px;">✓ Connecté</span>
                 {% elif acc.connected %}
                 <span style="color:var(--indigo); font-size:12px;">Studio</span>

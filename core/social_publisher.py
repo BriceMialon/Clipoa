@@ -48,6 +48,7 @@ PLATFORMS = {
             "channel_name",
             "channel_id",
             "via_relay",
+            "needs_reconnect",
         ],
         "help": "YouTube Data API v3 — upload et programmation directe en Shorts.",
     },
@@ -94,6 +95,7 @@ PLATFORMS = {
             "open_id",
             "username",
             "via_relay",
+            "needs_reconnect",
         ],
         "help": "TikTok Content Posting API v2 — Direct Post & rafraîchissement auto.",
     },
@@ -180,6 +182,25 @@ def _http_json_with_curl_fallback(
         return None
     return None
 
+
+
+class SocialAuthExpired(RuntimeError):
+    """Le jeton de rafraîchissement est refusé (expiré ou révoqué) : l'utilisateur doit reconnecter le compte."""
+
+
+_DEAD_REFRESH_MARKERS = (
+    "invalid_grant",
+    "expired or revoked",
+    "invalid_refresh_token",
+    "refresh token is invalid",
+    "refresh_token is invalid",
+    "refresh token expired",
+)
+
+
+def _is_dead_refresh(message: Any) -> bool:
+    low = str(message or "").lower()
+    return any(m in low for m in _DEAD_REFRESH_MARKERS)
 
 
 SAVED_KEY = "_saved"
@@ -399,6 +420,7 @@ class FreeSocialPublisher:
                 "color": meta["color"],
                 "help": meta["help"],
                 "connected": has_token,
+                "needs_reconnect": bool(has_token and cfg.get("needs_reconnect")),
                 "auto_api": auto_api,
                 "auth_mode": "shortcut" if is_shortcut else ("oauth_api" if has_token else "none"),
                 "label": (
@@ -417,6 +439,7 @@ class FreeSocialPublisher:
                         "key": akey,
                         "label": _account_label(aval),
                         "active": has_token and akey == _account_key(key, cfg),
+                        "needs_reconnect": bool(aval.get("needs_reconnect")),
                     }
                     for akey, aval in ((raw.get(SAVED_KEY) or {}).get(key) or {}).items()
                     if isinstance(aval, dict) and aval.get("access_token")
@@ -430,6 +453,8 @@ class FreeSocialPublisher:
     def save_account(cls, platform: str, credentials: Dict[str, Any], account_key: str = "") -> Dict[str, Any]:
         if platform not in PLATFORMS:
             raise ValueError(f"Plateforme inconnue : {platform}")
+        if credentials.get("refresh_token") and "needs_reconnect" not in credentials and "needs_reconnect" in PLATFORMS[platform]["fields"]:
+            credentials = {**credentials, "needs_reconnect": False}
         accounts = cls.load_accounts()
         saved = accounts[SAVED_KEY].setdefault(platform, {})
         active_entry = accounts.get(platform, {}) or {}
@@ -1356,6 +1381,7 @@ class FreeSocialPublisher:
 
         new_token = ""
         new_exp = 3600
+        fail = ""
         if cid and csec and not cfg.get("via_relay"):
             r = requests.post(
                 "https://oauth2.googleapis.com/token",
@@ -1371,6 +1397,8 @@ class FreeSocialPublisher:
                 tok = r.json()
                 new_token = tok["access_token"]
                 new_exp = int(tok.get("expires_in") or 3600)
+            else:
+                fail = r.text[:300]
         else:
             relay_url = (apps.get("relay", {}).get("url") or DEFAULT_OAUTH_RELAY_URL).rstrip("/")
             if relay_url:
@@ -1383,6 +1411,8 @@ class FreeSocialPublisher:
                 if isinstance(tok, dict) and tok.get("access_token"):
                     new_token = tok["access_token"]
                     new_exp = int(tok.get("expires_in") or 3600)
+                elif isinstance(tok, dict):
+                    fail = str(tok.get("error") or "")
 
         if new_token:
             cfg["access_token"] = new_token
@@ -1390,8 +1420,11 @@ class FreeSocialPublisher:
             cls.save_account("youtube", {
                 "access_token": new_token,
                 "expires_at": cfg["expires_at"],
+                "needs_reconnect": False,
             }, account_key=cfg.get("_account_key", ""))
             return new_token
+        if _is_dead_refresh(fail):
+            cls._flag_reconnect("youtube", cfg)
         return cfg["access_token"]
 
     @classmethod
@@ -1412,6 +1445,7 @@ class FreeSocialPublisher:
         new_token = ""
         new_rt = refresh_token
         new_exp = 86400
+        fail = ""
         if cid and csec and not cfg.get("via_relay"):
             r = requests.post(
                 "https://open.tiktokapis.com/v2/oauth/token/",
@@ -1429,6 +1463,8 @@ class FreeSocialPublisher:
                 new_token = tok["access_token"]
                 new_rt = tok.get("refresh_token") or refresh_token
                 new_exp = int(tok.get("expires_in") or 86400)
+            else:
+                fail = r.text[:300]
         else:
             relay_url = (apps.get("relay", {}).get("url") or DEFAULT_OAUTH_RELAY_URL).rstrip("/")
             if relay_url:
@@ -1442,6 +1478,8 @@ class FreeSocialPublisher:
                     new_token = tok["access_token"]
                     new_rt = tok.get("refresh_token") or refresh_token
                     new_exp = int(tok.get("expires_in") or 86400)
+                elif isinstance(tok, dict):
+                    fail = str(tok.get("error") or "")
 
         if new_token:
             cfg["access_token"] = new_token
@@ -1451,9 +1489,48 @@ class FreeSocialPublisher:
                 "access_token": new_token,
                 "refresh_token": new_rt,
                 "expires_at": cfg["expires_at"],
+                "needs_reconnect": False,
             }, account_key=cfg.get("_account_key", ""))
             return new_token
+        if _is_dead_refresh(fail):
+            cls._flag_reconnect("tiktok", cfg)
         return cfg["access_token"]
+
+    @classmethod
+    def _flag_reconnect(cls, platform: str, cfg: Dict[str, Any]) -> None:
+        """Marque le compte « à reconnecter » puis lève une erreur lisible (publication, statistiques)."""
+        try:
+            cls.save_account(platform, {"needs_reconnect": True}, account_key=cfg.get("_account_key", ""))
+        except Exception:
+            pass
+        cfg["needs_reconnect"] = True
+        name = PLATFORMS[platform]["short_name"]
+        raise SocialAuthExpired(
+            f"Connexion {name} expirée : {name} a refusé le renouvellement de l'accès. "
+            f"Reconnecte {name} dans Publier → Mes comptes, puis réessaie."
+        )
+
+    @classmethod
+    def check_saved_tokens(cls) -> Dict[str, bool]:
+        """Au démarrage : essaie de renouveler les jetons YouTube/TikTok expirés pour signaler tout de suite
+        un compte à reconnecter (au lieu d'un échec à la publication). Renvoie {plateforme:clé -> à reconnecter}."""
+        out: Dict[str, bool] = {}
+        now = int(time.time())
+        raw = cls.load_accounts()
+        for plat, ensure in (("youtube", cls._ensure_youtube_token), ("tiktok", cls._ensure_tiktok_token)):
+            for akey, entry in ((raw.get(SAVED_KEY) or {}).get(plat) or {}).items():
+                if not isinstance(entry, dict) or not entry.get("refresh_token"):
+                    continue
+                if int(entry.get("expires_at") or 0) > now + 300:
+                    continue
+                try:
+                    ensure(dict(entry, _account_key=akey))
+                    out[f"{plat}:{akey}"] = False
+                except SocialAuthExpired:
+                    out[f"{plat}:{akey}"] = True
+                except Exception as e:  # hors ligne : on réessaiera au prochain démarrage
+                    print(f"⚠️ Vérification du compte {plat} impossible : {str(e)[:120]}")
+        return out
 
     # ---------- Official Direct Platform Publishers ----------
 
@@ -1980,6 +2057,14 @@ class FreeSocialPublisher:
                 cls.save_queue(q)
         except Exception:
             pass
+
+        def _check_tokens():
+            try:
+                cls.check_saved_tokens()
+            except Exception as e:
+                print(f"⚠️ Vérification des comptes sociaux : {str(e)[:120]}")
+
+        threading.Thread(target=_check_tokens, daemon=True).start()
 
         def _loop():
             while True:
