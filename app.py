@@ -490,7 +490,7 @@ def _persist_jobs():
     try:
         # Keep only the 20 most recent jobs (atomic write to prevent corruption)
         # (les tâches non terminées sont toujours gardées, sinon elles perdraient leur reprise automatique)
-        ordered = sorted(JOBS.values(), key=lambda j: j.get("created_at", 0), reverse=True)
+        ordered = sorted(list(JOBS.values()), key=lambda j: j.get("created_at", 0), reverse=True)
         ordered = [j for i, j in enumerate(ordered) if i < 20 or j.get("status") not in ("done", "error")]
         JOBS_FILE.parent.mkdir(parents=True, exist_ok=True)
         fd, tmp_path = tempfile.mkstemp(dir=str(JOBS_FILE.parent), prefix=".jobs_", suffix=".tmp")
@@ -503,8 +503,9 @@ def _persist_jobs():
                 os.unlink(tmp_path)
             except OSError:
                 pass
-    except Exception:
-        pass
+            raise
+    except Exception as e:
+        print(f"⚠️ Sauvegarde des tâches impossible : {str(e)[:160]}")
 
 
 RESUMABLE_KINDS = ("make", "clone", "style_ref")
@@ -528,8 +529,8 @@ def _load_persisted_jobs():
                     j["error"] = "Interrompu par un redémarrage du serveur"
                     j["step"] = "Interrompu — clique sur Reprendre"
             JOBS[j["id"]] = j
-    except Exception:
-        pass
+    except Exception as e:
+        print(f"⚠️ Lecture des tâches en cours impossible ({JOBS_FILE.name}) : {str(e)[:160]}")
 
 
 _load_persisted_jobs()
@@ -1113,8 +1114,8 @@ def api_gemini_create():
         except (TypeError, ValueError):
             target_duration_sec = 60
         model = data.get("model") or GeminiStudio.get_best_available_model()
-        theme = data.get("theme", DEFAULT_THEME)
-        subtitle_style = data.get("subtitle_style", DEFAULT_SUBTITLE_STYLE)
+        theme = (data.get("theme") or DEFAULT_THEME)
+        subtitle_style = (data.get("subtitle_style") or DEFAULT_SUBTITLE_STYLE)
         voice = data.get("voice") or None
         use_blender_3d = bool(data.get("use_blender_3d", False))
         retention_boost = bool(data.get("retention_boost", True))
@@ -2320,8 +2321,8 @@ def api_night_enqueue():
         plugin_id=(data.get("plugin_id") or "").strip() or None,
         target_duration_sec=target_dur,
         start_at=str(data.get("start_at") or ""),
-        theme=data.get("theme", DEFAULT_THEME),
-        subtitle_style=data.get("subtitle_style", DEFAULT_SUBTITLE_STYLE),
+        theme=data.get("theme") or DEFAULT_THEME,
+        subtitle_style=data.get("subtitle_style") or DEFAULT_SUBTITLE_STYLE,
         voice=data.get("voice") or None,
         keep_awake=bool(data.get("keep_awake", True)),
         publish_platforms=[p for p in plats if p in PLATFORMS],
@@ -2538,7 +2539,7 @@ def api_voice_preview_audio():
 @app.route("/api/jobs", methods=["GET"])
 def api_jobs_list():
     with JOBS_LOCK:
-        ordered = sorted(JOBS.values(), key=lambda j: j.get("created_at", 0), reverse=True)[:12]
+        ordered = sorted(list(JOBS.values()), key=lambda j: j.get("created_at", 0), reverse=True)[:12]
     return jsonify({"jobs": ordered})
 
 
@@ -2739,8 +2740,8 @@ def api_make_from_script():
     script_text = (data.get("script_text") or "").strip()
     title = (data.get("title") or "Short personnalisé").strip()
     hook_text = (data.get("hook_screen_text") or title).strip()
-    theme = data.get("theme", DEFAULT_THEME)
-    subtitle_style = data.get("subtitle_style", DEFAULT_SUBTITLE_STYLE)
+    theme = (data.get("theme") or DEFAULT_THEME)
+    subtitle_style = (data.get("subtitle_style") or DEFAULT_SUBTITLE_STYLE)
     voice = data.get("voice") or None
     plugin_id = (data.get("plugin_id") or "").strip() or None
     retention_boost = bool(data.get("retention_boost", True))
@@ -2809,8 +2810,8 @@ def api_make():
         except (TypeError, ValueError):
             target_duration_sec = 60
         style = (data.get("style") or "").strip() or None
-        theme = data.get("theme", DEFAULT_THEME)
-        subtitle_style = data.get("subtitle_style", DEFAULT_SUBTITLE_STYLE)
+        theme = (data.get("theme") or DEFAULT_THEME)
+        subtitle_style = (data.get("subtitle_style") or DEFAULT_SUBTITLE_STYLE)
         voice = data.get("voice") or None
         use_blender_3d = bool(data.get("use_blender_3d", False))
         retention_boost = bool(data.get("retention_boost", True))
@@ -2971,8 +2972,8 @@ def api_clone():
     params = {
         "url": url,
         "topic": topic,
-        "theme": data.get("theme", DEFAULT_THEME),
-        "subtitle_style": data.get("subtitle_style", DEFAULT_SUBTITLE_STYLE),
+        "theme": (data.get("theme") or DEFAULT_THEME),
+        "subtitle_style": (data.get("subtitle_style") or DEFAULT_SUBTITLE_STYLE),
         "voice": data.get("voice") or None,
         "cookies": data.get("cookies") or None,
     }
@@ -3004,7 +3005,7 @@ def api_cut():
             source = (data.get("source") or "").strip()
             num_clips = int(data.get("num_clips", 3))
             crop_mode = data.get("crop_mode", "center")
-            subtitle_style = data.get("subtitle_style", DEFAULT_SUBTITLE_STYLE)
+            subtitle_style = (data.get("subtitle_style") or DEFAULT_SUBTITLE_STYLE)
             remove_silences = bool(data.get("remove_silences", False))
 
         if not source:

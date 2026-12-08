@@ -2079,8 +2079,8 @@ class FreeSocialPublisher:
                                     cls.execute_post(item["id"])
                                 except Exception as ex:
                                     print(f"⚠️ Scheduler post {item.get('id')} : {ex}")
-                except Exception:
-                    pass
+                except Exception as ex:
+                    print(f"⚠️ Planificateur de publications : {str(ex)[:160]}")
                 time.sleep(20)
 
         threading.Thread(target=_loop, daemon=True).start()

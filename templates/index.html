@@ -785,7 +785,7 @@
               </div>
             </div>
             {% else %}
-            <p style="color:var(--muted);">Aucune vidéo dans ta bibliothèque pour l'instant.</p>
+            <p style="color:var(--muted); grid-column:1 / -1;">Aucune vidéo dans ta bibliothèque pour l'instant. <a href="#" onclick="showView('creer'); return false;" style="color:var(--accent); font-weight:600;">Créer ma première vidéo →</a></p>
             {% endfor %}
           </div>
         </section>
@@ -957,7 +957,7 @@
                   {% for v in renders %}
                   <option value="{{ v.id }}" data-title="{{ v.script.title or v.id }}" data-caption="{{ v.social_caption or '' }}">{{ '✓ ' if v.validated else '' }}{{ v.script.title or v.id }}</option>
                   {% else %}
-                  <option value="">Pas encore de vidéo : fabrique-la d’abord</option>
+                  <option value="">Aucune vidéo prête</option>
                   {% endfor %}
                 </select>
               </div>
@@ -1009,8 +1009,8 @@
               <div class="field"><label>Plus tard ? (sinon tout de suite)</label><input type="datetime-local" id="pub-schedule" class="input-sm"></div>
               <div style="display:flex; gap:8px; margin-top:4px; flex-wrap:wrap;">
                 <button type="button" class="btn btn-ghost btn-sm" onclick="quickExportPulse()" title="Télécharger MP4 + copier légende">MP4</button>
-                <button type="button" class="btn btn-ghost" id="btn-pub-schedule" style="flex:1;" onclick="submitPostiz(false)">Programmer</button>
-                <button type="button" class="btn btn-coral" id="btn-pub-now" style="flex:1.2;" onclick="submitPostiz(true)" title="Maintenir enfoncé pour publier">Maintenir pour publier</button>
+                <button type="button" class="btn btn-ghost" id="btn-pub-schedule" style="flex:1 1 110px;" onclick="submitPostiz(false)">Programmer</button>
+                <button type="button" class="btn btn-coral" id="btn-pub-now" style="flex:1.2 1 190px;" onclick="submitPostiz(true)" title="Maintenir enfoncé pour publier">Maintenir pour publier</button>
               </div>
             </div>
 
@@ -1163,6 +1163,7 @@
             <div>
               <h1 class="page-title">Analyse des concurrents</h1>
             </div>
+            <button type="button" class="btn btn-coral" id="insp-scan-btn" onclick="scanInspiration()">↻ Actualiser le radar</button>
           </div>
 
           <div class="card lg-sheen">
@@ -1293,7 +1294,7 @@
                 <div class="quota-dual-grid">
                   <div class="quota-mini-box">
                     <div class="quota-mini-top">
-                      <span id="reg-quota-left" style="color:var(--muted); font-weight:600;">Limite 5h</span>
+                      <span id="reg-quota-left" style="color:var(--muted); font-weight:600;" title="Part de ta limite Claude sur 5 heures encore disponible">Reste sur 5h</span>
                       <span id="reg-quota-right" style="color:var(--ink); font-weight:700;">{{ claude_status.quota.remaining_pct }}%</span>
                     </div>
                     <div class="quota-mini-bar">
@@ -1302,7 +1303,7 @@
                   </div>
                   <div class="quota-mini-box">
                     <div class="quota-mini-top">
-                      <span style="color:var(--muted); font-weight:600;">Limite hebdo</span>
+                      <span style="color:var(--muted); font-weight:600;" title="Part de ta limite Claude de la semaine encore disponible">Reste semaine</span>
                       <span id="reg-quota-7d-right" style="color:var(--ink); font-weight:700;">{{ claude_status.quota.seven_day_remaining_pct if claude_status.quota.seven_day_remaining_pct is not none else 100 }}%</span>
                     </div>
                     <div class="quota-mini-bar">
@@ -1350,7 +1351,11 @@
                     <span style="color:var(--ok); font-weight:700;">Clé API enregistrée</span>
                     <button type="button" class="btn btn-ghost btn-xs" onclick="removeClaudeApiKey()">Retirer la clé</button>
                   {% else %}
+                    {% if claude_status.connected %}
+                    <button type="button" class="btn btn-ghost btn-xs" onclick="startClaudeKeyFlow()" title="Facultatif : ton compte Claude marche déjà. Une clé API sert si tu préfères être facturé à l'usage.">Utiliser une clé API à la place</button>
+                    {% else %}
                     <button type="button" class="btn btn-primary btn-xs" onclick="startClaudeKeyFlow()">Connecter mon compte Claude</button>
+                    {% endif %}
                     <div id="claude-keyflow" style="display:none; width:100%; margin-top:6px; line-height:1.5;">
                       <div>1. Connecte-toi sur la page Anthropic qui vient de s'ouvrir, clique « Create Key », puis « Copy ».</div>
                       <div>2. Reviens ici : la clé est détectée et testée toute seule (ou colle-la ci-dessous).</div>
@@ -3281,6 +3286,17 @@
       if (btn) { btn.disabled = true; btn.textContent = 'Mise à jour & analyse…'; }
       try {
         await syncChannelStats();
+        // La synchro tourne en arrière-plan : attendre sa fin avant d'auditer, sinon
+        // l'audit lit les anciennes stats (ou aucune) et réclame « Mettre à jour ».
+        for (let i = 0; i < 60 && CS.data && CS.data.syncing; i++) {
+          await new Promise(r => setTimeout(r, 2000));
+          CS.data = await apiJson('/api/channel-stats');
+          renderChannelStats();
+        }
+        if (CS.data && CS.data.error) return;
+        if (!((CS.data && CS.data.videos) || []).length) {
+          return toast('Aucune vidéo à analyser : connecte YouTube (ou ton @TikTok) puis publie un Short.');
+        }
         if (typeof runChannelRetentionAudit === 'function') {
           await runChannelRetentionAudit();
         }
@@ -6365,6 +6381,7 @@
     let resumeTimer = null;
     let lastTs = 0;
     const SPEED_PX_PER_SEC = 38;
+    let spotlightTick = 0;
 
     function pauseBriefly(ms) {
       paused = true;
@@ -6411,7 +6428,8 @@
             else track.scrollLeft += SPEED_PX_PER_SEC * dt;
           }
         }
-        updateSpotlight();
+        // mesurer toutes les cartes à chaque image force un recalcul de mise en page : 1 image sur 6 suffit
+        if ((spotlightTick = (spotlightTick + 1) % 6) === 0) updateSpotlight();
       }
       requestAnimationFrame(step);
     }
