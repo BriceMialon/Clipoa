@@ -32,5 +32,31 @@ class AvatarExpiryTests(unittest.TestCase):
         self.assertFalse(_avatar_expired(""))
 
 
+class ClaudeNoSilentFallbackTests(unittest.TestCase):
+    """Sans Claude, plus de faux script « Le secret derrière… » fabriqué en silence."""
+
+    def _run(self, env):
+        import os
+        from unittest.mock import patch
+        from core import claude_bridge as cb
+        with patch.object(cb, "CLAUDE_CLI_PATH", "/nonexistent/claude"), \
+             patch.object(cb.ClaudeBridge, "_api_mode", classmethod(lambda c: False)), \
+             patch("core.anthropic_api.has_api_key", return_value=False), \
+             patch.dict(os.environ, env, clear=False):
+            return cb.ClaudeBridge.query("Sujet : les chats", system_prompt="Tu es le scénariste")
+
+    def test_raises_clear_error(self):
+        from core.claude_bridge import ClaudeUnavailableError
+        import os
+        env = {k: v for k, v in os.environ.items() if k != "CLIPOA_DEMO_FALLBACK"}
+        from unittest.mock import patch
+        with patch.dict(os.environ, env, clear=True):
+            with self.assertRaisesRegex(ClaudeUnavailableError, "Connecte ton compte Claude"):
+                self._run({})
+
+    def test_demo_fallback_only_on_request(self):
+        self.assertIn("full_spoken_script", self._run({"CLIPOA_DEMO_FALLBACK": "1"}))
+
+
 if __name__ == "__main__":
     unittest.main()

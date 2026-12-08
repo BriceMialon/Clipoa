@@ -906,7 +906,7 @@ def index():
         plugin_categories=PLUGIN_CATEGORIES,
         script_languages=SCRIPT_LANGUAGES,
         sheet_roles=SHEET_ROLES,
-        blender_available=BlenderEngine.is_available(),
+        blender_available=ShortCrewPipeline._can_render_3d(),  # rendu three.js rapide ou Blender
         internal_reports=AnalyticsEngine.load_internal_reports(),
         external_report=AnalyticsEngine.load_external_report(),
         analytics_niches=PRESET_NICHES,

@@ -17,6 +17,10 @@ class ClaudeQuotaExceededError(RuntimeError):
     pass
 
 
+class ClaudeUnavailableError(RuntimeError):
+    """Ni le compte Claude (CLI) ni une clé API n'ont pu répondre : on arrête au lieu d'inventer un texte."""
+
+
 QUOTA_KEYWORDS = ("rate limit", "usage limit", "hit your limit", "quota", "429", "limit reached", "too many requests")
 
 
@@ -247,6 +251,7 @@ class ClaudeBridge:
         if cls._api_mode():
             return cls._api_query(prompt, system_prompt, action, model)
 
+        failure = ""
         # 1. Try Claude CLI first if enabled
         if USE_CLAUDE_CLI and os.path.exists(CLAUDE_CLI_PATH):
             try:
@@ -324,13 +329,18 @@ class ClaudeBridge:
                         raise ClaudeQuotaExceededError(f"Quota Claude atteint : {combined_err[:180]}")
                     if "not logged in" in low_err or "please run /login" in low_err:
                         cls._cached_cli_auth = False
+                        failure = "ton compte Claude n'est pas connecté"
                         logger.warning("Claude CLI non connecté.")
                     else:
+                        failure = f"Claude a répondu par une erreur ({combined_err[:160]})"
                         logger.warning(f"Claude CLI error: {combined_err[:200]}")
             except ClaudeQuotaExceededError:
                 raise
             except Exception as e:
+                failure = f"Claude n'a pas répondu ({str(e)[:160]})"
                 logger.warning(f"Claude CLI execution failed: {e}")
+        else:
+            failure = "Claude n'est pas installé sur cet ordinateur"
 
         # 2. Repli : clé API de l'utilisateur (ou ANTHROPIC_API_KEY)
         from core import anthropic_api as _aapi
@@ -338,12 +348,21 @@ class ClaudeBridge:
             try:
                 return cls._api_query(prompt, system_prompt, action, model)
             except Exception as e:
+                failure = f"la clé API Anthropic a échoué ({str(e)[:160]})"
                 logger.error(f"Anthropic API request failed: {e}")
 
-        # 3. Graceful intelligent fallback
-        cls._last_mode = "fallback"
-        logger.warning("Mode démo autonome actif.")
-        return cls._generate_fallback(prompt, system_prompt or "")
+        # 3. Texte de démonstration : réservé aux tests (CLIPOA_DEMO_FALLBACK=1). Avant, il était renvoyé en
+        #    silence : une vidéo (et la nuit, le Pilote auto) se fabriquait avec un script générique
+        #    « Le secret derrière… » et une validation qualité inventée « 9/10 VALIDE ».
+        if os.getenv("CLIPOA_DEMO_FALLBACK") == "1":
+            cls._last_mode = "fallback"
+            logger.warning("Mode démo autonome actif.")
+            return cls._generate_fallback(prompt, system_prompt or "")
+        cls._last_mode = "unavailable"
+        raise ClaudeUnavailableError(
+            f"Impossible d'écrire avec l'IA : {failure or 'Claude ne répond pas'}. "
+            "Connecte ton compte Claude dans Connexions (ou ajoute ta clé API), puis relance."
+        )
 
     @classmethod
     def query_with_images(
