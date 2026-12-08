@@ -36,6 +36,7 @@ SENSITIVE_FIELD_NAMES: FrozenSet[str] = frozenset({
     "gemini_api_key",
     "elevenlabs_api_key",
     "kie_api_key",
+    "monid_api_key",
     "postiz_api_key",
     "proxy_url",
     "proxy_password",

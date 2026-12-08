@@ -15,6 +15,12 @@ Modèle :
 
 ---
 
+## 2026-12-08 11:30 — Claude — Données sociales par API (Monid) pour radar + 5 concurrents
+- Branche / PR : claude/project-thread-iajy04 (brouillon)
+- Fait : `core/social_data.py` (Monid, lecture seule, repli yt-dlp), branché dans `core/scraper.py` (find_outliers) et `core/inspiration_radar.py` ; clé dans la vue Analyse des concurrents ; coupé en édition publique.
+- Fichiers touchés : core/social_data.py, core/scraper.py, core/inspiration_radar.py, core/vault.py, core/edition.py, app.py, templates/index.html, tests/test_social_data.py, docs/HISTORIQUE.md
+- Prochaine étape : Brice crée une clé gratuite sur app.monid.ai, la colle dans Analyse des concurrents, lance le radar. Si les résultats sont vides ou « format inconnu », regarder la vraie réponse de `/v1/inspect` et `/v1/run` et ajuster `_INPUT_ALIASES` / `to_ytdlp`.
+
 ## 2026-11-29 18:45 — Claude — Règles « Shorts viraux » (lot 1)
 - Branche / PR : claude/project-thread-5bys6q (brouillon)
 - Fait : 1re image = visage en gros plan qui réagit (prompt script, `scene_designer` + caméras de repli, Roblox, Ciné, three.js) ; plus d'« abonne-toi » au milieu, fin en « Commente UN MOT » ; titre 50 caractères max sans hashtag (hashtags retirés à l'extraction). Source : article X de Matheus Celtic (anecdotique, voir HISTORIQUE).

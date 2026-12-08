@@ -4,6 +4,14 @@
 
 Détail des fonctions, déplacé de CLAUDE.md le 26/11/2026 pour qu'il reste court. Chercher ici (grep) avant de modifier une fonction ; ajouter les nouveautés ici, pas dans CLAUDE.md.
 
+## Données sociales par API pour le radar et les 5 concurrents (08/12/2026)
+- `core/social_data.py` : couche unique et remplaçable vers Monid « Free Social API » (https://monid.ai/lp/free-social-api, sortie le 07/12/2026). LECTURE seule (TikTok, YouTube) ; la publication reste sur les API officielles.
+- Ce n'est PAS un logiciel open source qu'on héberge : seul le CLI Monid est public. Monid est une place de marché d'API (« OpenRouter des outils ») qui revend des scrapers tiers ; offre gratuite 50 appels/h, 200/jour, clé gratuite sur app.monid.ai (`monid_api_key`, chiffrée par le coffre). On envoie toujours `maxCost: 0` : jamais de dépense.
+- Le schéma d'entrée des endpoints `/free/...` n'est pas public : lu une fois par `/v1/inspect` (gratuit, mis en cache) puis nos champs (query, limit, handle) sont posés sous les noms attendus. Sortie normalisée au format yt-dlp (`to_ytdlp`). Toute panne lève `SocialDataUnavailable` et l'appelant retombe sur yt-dlp.
+- Branché : `CompetitorScraper.find_outliers` (scan des 5 concurrents, TikTok/YouTube) et `inspiration_radar.scan` (TikTok + YouTube Shorts par API, Reels toujours par la méthode locale). Champ « source » (monid / yt-dlp) dans les résultats. Case clé dans la vue Analyse des concurrents, route `/api/social-data/key`.
+- Coupé en édition publique (`/api/social-data`, comme `/api/inspiration` et `/api/competitors`) : les données restent du scraping, contraire aux CGU TikTok, même passé par un tiers. Le brief tiré d'un concurrent reste « recette seulement » (`build_recipe_inspiration_brief`).
+- Non testé contre le vrai service (pas de clé dans le conteneur) : à vérifier avec la clé de Brice. Tests : `tests/test_social_data.py`.
+
 ## Voix française conçue sur le compte de l'utilisateur (29/11/2026)
 - En offre ElevenLabs gratuite, l'API refuse toutes les voix de la bibliothèque (Orion, Tenko…), quel que soit le modèle. Une voix conçue (Voice Design, catégorie « generated ») appartient au compte : l'API l'accepte (testé HTTP 200 sur le compte gratuit de Brice).
 - `core/voice_design.py` : `design()` = 3 essais (`/v1/text-to-voice/design`, eleven_ttv_v3, rien n'est ajouté au compte), `save()` = enregistre l'essai choisi (`/v1/text-to-voice`) et le valide dans « Mes voix » (narration). Préréglages narrateur / narratrice. Routes `/api/elevenlabs/design-voice` et `/api/elevenlabs/save-voice`, boutons dans la fenêtre « Mes voix » (`cliproll_elevenlabs.js`). Tests : `tests/test_voice_design.py`.

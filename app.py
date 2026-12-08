@@ -2250,6 +2250,25 @@ def api_inspiration_scan():
     return jsonify({"started": started, **inspiration_radar.load()})
 
 
+# ---------- Données sociales par API (Monid, lecture seule) : clé de l'utilisateur ----------
+
+@app.route("/api/social-data/key", methods=["GET", "POST", "DELETE"])
+def api_social_data_key():
+    from core import social_data
+    if request.method == "GET":
+        return jsonify(social_data.status())
+    if request.method == "DELETE":
+        save_settings({"monid_api_key": ""})
+        return jsonify({"ok": True, **social_data.status()})
+    data = request.get_json(silent=True) or {}
+    key = str(data.get("key") or "").strip()
+    res = social_data.test_key(key)
+    if not res.get("ok"):
+        return jsonify({"error": res.get("error") or "Clé refusée."}), 400
+    save_settings({"monid_api_key": key})
+    return jsonify({"ok": True, **social_data.status()})
+
+
 # ---------- Night Factory (Créer des vidéos pendant que je dors) ----------
 
 def _night_launch(task: dict) -> str:
