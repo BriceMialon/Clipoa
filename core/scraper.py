@@ -47,6 +47,19 @@ class CompetitorScraper:
         return url
 
     @staticmethod
+    def _clean_stderr(text: str) -> str:
+        """Retire les avertissements Python (ex. NotOpenSSLWarning d'urllib3 sur le Python d'Apple) qui
+        masquaient la vraie erreur de yt-dlp dans les messages et rapports de plantage."""
+        lines = []
+        for line in (text or "").splitlines():
+            s = line.strip()
+            if not s or s.startswith("warnings.warn(") or re.search(r"\.py:\d+: \w*Warning:", s):
+                continue
+            lines.append(line)
+        errors = [l for l in lines if l.lstrip().startswith("ERROR:")]
+        return "\n".join(errors or lines).strip()
+
+    @staticmethod
     def _base_yt_dlp_cmd(cookies_from_browser: Optional[str] = None) -> List[str]:
         cmd = [YT_DLP_PATH, "--ignore-errors", "--no-warnings"]
         # yt-dlp doit trouver le ffmpeg de ClipRoll pour assembler image + son (X, YouTube, TikTok en flux séparés)
@@ -96,7 +109,7 @@ class CompetitorScraper:
         items = cls._parse_json_lines(result.stdout)
 
         if not items and result.returncode != 0:
-            err = result.stderr.strip() or "Impossible de lire le compte (vérifie l'URL ou essaie --cookies chrome)"
+            err = cls._clean_stderr(result.stderr) or "Impossible de lire le compte (vérifie l'URL ou essaie --cookies chrome)"
             raise RuntimeError(f"Erreur yt-dlp: {err}")
 
         # Check if view_count is populated on at least 40% of items
@@ -270,7 +283,7 @@ class CompetitorScraper:
                         res_dl = res_try
                         break
         if res_dl.returncode != 0 or not video_path.exists():
-            err_tail = (res_dl.stderr or "").strip()[-500:]
+            err_tail = cls._clean_stderr(res_dl.stderr)[-500:]
             if "instagram" in err_tail.lower() and ("login" in err_tail.lower() or "cookies" in err_tail.lower()):
                 raise RuntimeError(
                     "Instagram bloque le téléchargement sans connexion. Connecte-toi à Instagram dans Chrome "
