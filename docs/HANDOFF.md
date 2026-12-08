@@ -15,6 +15,13 @@ Modèle :
 
 ---
 
+## 2026-12-08 22:30 — Claude — Audit complet de l'app
+- Branche / PR : claude/project-thread-4d3sv0 (brouillon)
+- Fait : publication YouTube/TikTok « à reconnecter » (jeton YouTube de Brice refusé par Google depuis le 29/11), accueil 0,7 s → 0,01 s (cache ElevenLabs + version Claude), connexion Claude revérifiée toutes les 5 min, vignettes vidéo chargées à l'affichage, photo TikTok expirée renouvelée, erreur yt-dlp lisible, message « serveur de licence injoignable », test bout en bout des mises à jour. 351 tests OK.
+- Fichiers touchés : core/social_publisher.py, core/voice_engine.py, core/claude_bridge.py, core/license.py, core/scraper.py, core/workspace.py, templates/index.html, tests/test_social_reconnect.py, tests/test_audit_fixes.py, tests/test_updater.py, tests/test_license.py
+- Prochaine étape : Brice reconnecte YouTube (et Claude, déconnecté par erreur pendant l'audit). Décisions en attente : offre du site (paiement unique 39→99 €, sortie « 4 décembre ») contre Worker de licence en abonnement non déployé.
+- Attention : tests de licence signés sautés sans le paquet `cryptography` (absent du venv et de requirements.txt).
+
 ## 2026-11-29 18:45 — Claude — Règles « Shorts viraux » (lot 1)
 - Branche / PR : claude/project-thread-5bys6q (brouillon)
 - Fait : 1re image = visage en gros plan qui réagit (prompt script, `scene_designer` + caméras de repli, Roblox, Ciné, three.js) ; plus d'« abonne-toi » au milieu, fin en « Commente UN MOT » ; titre 50 caractères max sans hashtag (hashtags retirés à l'extraction). Source : article X de Matheus Celtic (anecdotique, voir HISTORIQUE).

@@ -235,3 +235,10 @@ Tirées de l'article X de Matheus Celtic (chaîne IA « Vida de Bloco ») : sour
 - Titre de 50 caractères max, sans hashtag ; `extract_title_from_template` retire les hashtags (pas « #1 »).
 - Rétention (articles du 14/11 et 24/11) : réponse promise gardée pour la fin, une nouvelle question dès qu'une se ferme, dernière phrase qui renvoie à la première (revisionnage), cadre tiré de la vie du spectateur.
 - Modèle livré « Et si… ? » (`et_si`, optionnel) : question lue d'entrée, escalade par paliers, retournement, commentaire d'un mot.
+
+## Audit complet (08/12/2026, Claude)
+- Publication : un compte YouTube/TikTok dont le renouvellement d'accès est refusé (`invalid_grant`, typique d'une appli Google en mode « Test » : jetons valables 7 jours) est marqué `needs_reconnect` (bouton Reconnecter dans Publier, message clair à la publication et dans Statistiques, vérification au démarrage du planificateur). Une reconnexion ou un renouvellement réussi efface le drapeau.
+- Vitesse : solde ElevenLabs mis en cache 45 s (`VoiceEngine._status_cache`), version du CLI Claude mise en cache selon la date du fichier, connexion Claude revérifiée toutes les 5 min (`CLI_AUTH_TTL_S`). Vignettes vidéo en `data-lazy-src` + IntersectionObserver. Bandeau « vidéo prête » masqué hors Fabrique 30 min après la fin.
+- Petits correctifs : avertissement urllib3 retiré des erreurs yt-dlp (`CompetitorScraper._clean_stderr`), photo TikTok à lien expiré redemandée (`workspace._avatar_expired`), message « serveur de licence injoignable » (Worker non déployé : erreur Cloudflare 1042).
+- Tests ajoutés : `test_social_reconnect.py`, `test_audit_fixes.py`, cycle complet de mise à jour servi en local dans `test_updater.py`.
+
