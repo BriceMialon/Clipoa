@@ -58,5 +58,52 @@ class ClaudeNoSilentFallbackTests(unittest.TestCase):
         self.assertIn("full_spoken_script", self._run({"CLIPOA_DEMO_FALLBACK": "1"}))
 
 
+class ClaudeCliErrorNotStreamedTests(unittest.TestCase):
+    """« Not logged in · Please run /login » ne doit jamais devenir le texte du script."""
+
+    def _fake_cli(self, tmp, rc, msg="Not logged in · Please run /login"):
+        import json
+        import os
+        import stat
+        ev = {"type": "result", "subtype": "success", "is_error": True,
+              "result": msg}
+        path = os.path.join(tmp, "claude")
+        with open(path, "w") as f:
+            f.write("#!/bin/sh\necho '" + json.dumps(ev) + "'\nexit " + str(rc) + "\n")
+        os.chmod(path, os.stat(path).st_mode | stat.S_IEXEC)
+        return path
+
+    def _patched(self, cli):
+        from unittest.mock import patch
+        from core import claude_bridge as cb
+        return [patch.object(cb, "CLAUDE_CLI_PATH", cli), patch.object(cb, "USE_CLAUDE_CLI", True),
+                patch.object(cb.ClaudeBridge, "_api_mode", classmethod(lambda c: False)),
+                patch("core.anthropic_api.has_api_key", return_value=False)]
+
+    def test_stream_raises_instead_of_yielding_error(self):
+        import tempfile
+        from contextlib import ExitStack
+        from core import claude_bridge as cb
+        with tempfile.TemporaryDirectory() as tmp, ExitStack() as st:
+            for p in self._patched(self._fake_cli(tmp, 1)):
+                st.enter_context(p)
+            with self.assertRaisesRegex(cb.ClaudeUnavailableError, "pas connecté"):
+                list(cb.ClaudeBridge.stream_query("Sujet : les chats"))
+
+    def test_query_with_exit_zero_does_not_return_error_text(self):
+        import os
+        import tempfile
+        from contextlib import ExitStack
+        from unittest.mock import patch
+        from core import claude_bridge as cb
+        env = {k: v for k, v in os.environ.items() if k != "CLIPOA_DEMO_FALLBACK"}
+        with tempfile.TemporaryDirectory() as tmp, ExitStack() as st:
+            for p in self._patched(self._fake_cli(tmp, 0, "API Error: 500 Internal server error")):
+                st.enter_context(p)
+            st.enter_context(patch.dict(os.environ, env, clear=True))
+            with self.assertRaises(cb.ClaudeUnavailableError):
+                cb.ClaudeBridge.query("Sujet : les chats")
+
+
 if __name__ == "__main__":
     unittest.main()

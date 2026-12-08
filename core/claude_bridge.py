@@ -286,6 +286,7 @@ class ClaudeBridge:
                     out_tok = 0
                     cache_tok = 0
                     canon_model = chosen_model
+                    cli_error = ""
 
                     for line in result.stdout.splitlines():
                         line = line.strip()
@@ -296,6 +297,10 @@ class ClaudeBridge:
                             if ev.get("type") == "rate_limit_event" and ev.get("rate_limit_info"):
                                 save_live_claude_quota(ev["rate_limit_info"])
                             elif ev.get("type") == "result" and "result" in ev:
+                                if ev.get("is_error"):
+                                    # message d'erreur de la CLI, pas une réponse : traité plus bas
+                                    cli_error = str(ev.get("result") or "")[:200]
+                                    continue
                                 out_txt = str(ev.get("result") or "").strip()
                                 real_cost = float(ev.get("total_cost_usd") or 0.0)
                                 u = ev.get("usage") or {}
@@ -308,6 +313,10 @@ class ClaudeBridge:
                         except Exception:
                             continue
 
+                    if not out_txt and cli_error:
+                        if any(k in cli_error.lower() for k in QUOTA_KEYWORDS):
+                            raise ClaudeQuotaExceededError(f"Quota Claude atteint : {cli_error}")
+                        raise RuntimeError(f"Claude a répondu par une erreur : {cli_error}")
                     if not out_txt:
                         out_txt = result.stdout.strip()
 
@@ -529,6 +538,19 @@ class ClaudeBridge:
                             chunks.append(delta)
                             yield delta
                 elif et == "result":
+                    if ev.get("is_error") and not chunks:
+                        # Erreur renvoyée par la CLI (« Not logged in · Please run /login », quota…) :
+                        # ne jamais la streamer comme si c'était le script écrit par l'IA.
+                        err_txt = str(ev.get("result") or ev.get("subtype") or "erreur inconnue")[:200]
+                        low = err_txt.lower()
+                        if any(k in low for k in QUOTA_KEYWORDS):
+                            raise ClaudeQuotaExceededError(f"Quota Claude atteint : {err_txt}")
+                        if "not logged in" in low or "please run /login" in low or "invalid api key" in low:
+                            cls._cached_cli_auth = False
+                            raise ClaudeUnavailableError(
+                                "Impossible d'écrire avec l'IA : ton compte Claude n'est pas connecté. "
+                                "Connecte ton compte Claude dans Connexions (ou ajoute ta clé API), puis relance.")
+                        raise RuntimeError(f"Erreur Claude CLI : {err_txt}")
                     real_cost = float(ev.get("total_cost_usd") or 0.0)
                     u = ev.get("usage") or {}
                     in_tok = int(u.get("input_tokens") or 0)
