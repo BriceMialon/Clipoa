@@ -63,9 +63,37 @@ class VoiceEngine:
         dt = datetime.fromtimestamp(ts)
         return txt, f"{dt.day} {months[dt.month - 1]}"
 
+    # Solde ElevenLabs mis en cache quelques secondes : la page d'accueil, la topbar et Connexions
+    # le demandent à chaque affichage (≈ 0,8 s d'aller-retour réseau à chaque fois).
+    _STATUS_TTL_S = 45
+    _status_cache: Dict[str, Any] = {"key": "", "at": 0.0, "value": None}
+
+    @classmethod
+    def invalidate_elevenlabs_status(cls) -> None:
+        cls._status_cache.update(key="", at=0.0, value=None)
+
     @classmethod
     def get_elevenlabs_status(cls, api_key: Optional[str] = None) -> Dict[str, Any]:
+        import time as _time
         key = cls.get_elevenlabs_key(api_key)
+        c = cls._status_cache
+        if api_key is None and key and c["value"] is not None and c["key"] == key and _time.time() - c["at"] < cls._STATUS_TTL_S:
+            settings = load_settings().get("elevenlabs", {})
+            out = dict(c["value"])
+            if out.get("connected"):
+                out["enabled"] = bool(settings.get("enabled", True))
+                out["default_voice_id"] = settings.get("default_voice_id", "")
+                out["model_id"] = settings.get("model_id", "eleven_multilingual_v2")
+            return out
+        out = cls._fetch_elevenlabs_status(key)
+        if key and out.get("connected"):
+            c.update(key=key, at=_time.time(), value=dict(out))
+        elif key == c["key"]:
+            cls.invalidate_elevenlabs_status()
+        return out
+
+    @classmethod
+    def _fetch_elevenlabs_status(cls, key: str) -> Dict[str, Any]:
         settings = load_settings().get("elevenlabs", {})
         if not key:
             return {

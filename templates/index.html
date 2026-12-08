@@ -3778,6 +3778,7 @@
     }
 
     const JOB_BANNER_TTL_MS = 15000;
+    const JOB_DONE_BANNER_MAX_AGE_S = 1800;
     window.__jobBannerFirstSeen = window.__jobBannerFirstSeen || {};
     window.__lastJobsSnapshot = window.__lastJobsSnapshot || [];
     let _jobBannerHideTimer = null;
@@ -3802,6 +3803,8 @@
 
       const visibleJobs = list.filter(job => {
         const isActive = job.status === 'running' || job.status === 'queued' || job.status === 'pending';
+        // Vidéo finie depuis plus de 30 min : elle est dans Mes vidéos, plus besoin du bandeau sur chaque page
+        if (job.status === 'done' && !onFab && nowSec - (job.updated_at || job.created_at || nowSec) > JOB_DONE_BANNER_MAX_AGE_S) return false;
         if (!isActive) return true;
         if (onFab) return true;
         if (!(job.id in window.__jobBannerFirstSeen)) {

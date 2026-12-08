@@ -4,6 +4,7 @@ import json
 import logging
 import re
 import threading
+import time
 from typing import Optional, Dict, Any
 from config import CLAUDE_CLI_PATH, ANTHROPIC_API_KEY, USE_CLAUDE_CLI, STORAGE_DIR
 from core.settings_store import load_settings, record_claude_usage, get_claude_quota_summary, reset_claude_quota_counter, save_live_claude_quota
@@ -31,6 +32,9 @@ class ClaudeBridge:
 
     _last_mode: str = "unknown"
     _cached_cli_auth: Optional[bool] = None
+    _cli_auth_checked_at: float = 0.0
+    _cli_version_cache: Dict[str, str] = {}
+    CLI_AUTH_TTL_S = 300
     _login_state: Dict[str, Any] = {"running": False, "url": "", "output": "", "done": False}
 
     @classmethod
@@ -68,14 +72,25 @@ class ClaudeBridge:
         message = ""
 
         if cli_exists:
+            # `claude --version` coûte ~0,1 s et ne change qu'à la mise à jour du CLI (date du fichier)
             try:
-                v_res = subprocess.run([CLAUDE_CLI_PATH, "--version"], capture_output=True, text=True, timeout=5)
-                cli_version = v_res.stdout.strip()
-            except Exception:
-                cli_version = "inconnu"
+                mtime = str(os.path.getmtime(os.path.realpath(CLAUDE_CLI_PATH)))
+            except OSError:
+                mtime = ""
+            cli_version = cls._cli_version_cache.get(mtime, "")
+            if not cli_version:
+                try:
+                    v_res = subprocess.run([CLAUDE_CLI_PATH, "--version"], capture_output=True, text=True, timeout=5)
+                    cli_version = v_res.stdout.strip()
+                    if cli_version:
+                        cls._cli_version_cache = {mtime: cli_version}
+                except Exception:
+                    cli_version = "inconnu"
 
-            # Fast auth check via `claude auth status` (< 1s)
-            if live_probe or cls._cached_cli_auth is None:
+            # Fast auth check via `claude auth status` (< 1s), revérifié périodiquement
+            # (une déconnexion faite hors de ClipRoll doit finir par se voir)
+            stale = time.time() - cls._cli_auth_checked_at > cls.CLI_AUTH_TTL_S
+            if live_probe or cls._cached_cli_auth is None or stale:
                 try:
                     st_res = subprocess.run(
                         [CLAUDE_CLI_PATH, "auth", "status"],
@@ -94,6 +109,7 @@ class ClaudeBridge:
                     cli_authenticated = False
 
                 cls._cached_cli_auth = cli_authenticated
+                cls._cli_auth_checked_at = time.time()
                 if cli_authenticated:
                     message = f"Connecté à ton compte Claude Pro/Max{f' ({auth_email})' if auth_email else ''}"
                 else:
