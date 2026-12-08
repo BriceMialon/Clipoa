@@ -1160,6 +1160,7 @@
                 <button type="button" class="chip actif" data-v="all" onclick="setInspFilter('plat', 'all', this)">Tous</button>
                 <button type="button" class="chip" data-v="tiktok" onclick="setInspFilter('plat', 'tiktok', this)">TikTok</button>
                 <button type="button" class="chip" data-v="instagram" onclick="setInspFilter('plat', 'instagram', this)">Reels</button>
+                <button type="button" class="chip" data-v="youtube" onclick="setInspFilter('plat', 'youtube', this)">Shorts</button>
               </div>
               <div style="display:flex; gap:6px;" id="insp-days">
                 <button type="button" class="chip" data-v="7" onclick="setInspFilter('days', 7, this)">7 jours</button>
@@ -1173,6 +1174,8 @@
               </div>
             </div>
             <div id="insp-status" style="font-size:12.5px; color:var(--muted);"></div>
+            <!-- Données sociales par API (Monid, gratuit) : plus rapide et plus fiable que la recherche locale -->
+            <div id="monid-box" style="font-size:12px; margin:8px 0; display:flex; gap:6px; align-items:center; flex-wrap:wrap;"></div>
             <div class="viral-wall" id="insp-wall"></div>
           </div>
         </section>
@@ -3386,7 +3389,37 @@
       if (kind === 'plat') renderInspiration();
       else scanInspiration();
     }
+    async function loadMonidBox() {
+      const box = document.getElementById('monid-box');
+      if (!box) return;
+      const d = await apiJson('/api/social-data/key');
+      if (d.configured) {
+        box.innerHTML = `<span style="color:var(--ok); font-weight:700;">Données TikTok + YouTube par API (Monid) actives</span>
+          <span style="color:var(--muted);">· gratuit, ${escHtml(d.free_limits || '')}</span>
+          <button type="button" class="btn btn-ghost btn-xs" onclick="removeMonidKey()">Retirer la clé</button>`;
+      } else {
+        box.innerHTML = `<span style="color:var(--muted);">Radar plus rapide et plus fiable avec une clé gratuite Monid :</span>
+          <a class="btn btn-ghost btn-xs" href="${escHtml(d.signup_url || 'https://app.monid.ai')}" target="_blank" rel="noopener">Créer ma clé</a>
+          <input type="password" id="monid-key-input" class="input-sm" style="min-width:180px;" placeholder="monid_live_…" autocomplete="off">
+          <button type="button" class="btn btn-primary btn-xs" onclick="saveMonidKey()">Valider</button>`;
+      }
+    }
+    async function saveMonidKey() {
+      const key = (document.getElementById('monid-key-input')?.value || '').trim();
+      if (!key) return toast('Colle ta clé Monid.');
+      toast('Test de la clé…');
+      const d = await apiJson('/api/social-data/key', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key }) });
+      if (d.error) return toast(d.error);
+      toast('✓ Clé Monid enregistrée');
+      loadMonidBox();
+    }
+    async function removeMonidKey() {
+      const d = await apiJson('/api/social-data/key', { method: 'DELETE' });
+      if (d.error) return toast(d.error);
+      loadMonidBox();
+    }
     async function loadInspiration() {
+      loadMonidBox();
       const d = await apiJson('/api/inspiration');
       INSP.data = d;
       renderInspiration();
@@ -3462,7 +3495,7 @@
           : (d.error ? `${escHtml(d.error)}` : (d.updated_at ? `Mis à jour le ${escHtml(d.updated_at)} · ${vids.length} vidéo${vids.length > 1 ? 's' : ''} IA sorties il y a moins de ${d.max_age_days || 30} jours` : 'Clique sur « Actualiser le radar » pour trouver les vidéos IA qui marchent en ce moment.'));
       }
       wall.innerHTML = vids.map(v => {
-        const plat = v.platform === 'instagram' ? 'instagram' : 'tiktok';
+        const plat = (v.platform === 'instagram' || v.platform === 'youtube') ? v.platform : 'tiktok';
         const age = v.age_days != null ? (v.age_days < 1 ? 'aujourd’hui' : `il y a ${Math.round(v.age_days)} j`) : '';
         const scoreCol = v.score >= 75 ? 'var(--ok)' : (v.score >= 55 ? 'var(--accent)' : 'var(--muted)');
         return `<div class="wall-card" data-plat="${plat}">

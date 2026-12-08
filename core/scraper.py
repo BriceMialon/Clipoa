@@ -133,7 +133,19 @@ class CompetitorScraper:
         """
         normalized_url = cls.normalize_channel_url(channel_url)
         platform = cls.detect_platform(normalized_url)
-        videos = cls.get_channel_shorts(normalized_url, limit=limit, cookies_from_browser=cookies_from_browser)
+        videos = None
+        source = "yt-dlp"
+        if platform in ("tiktok", "youtube"):
+            # Service de données sociales (Monid) d'abord s'il est branché ; toute panne -> yt-dlp comme avant
+            from core import social_data
+            if social_data.is_configured():
+                try:
+                    videos = social_data.channel_videos(normalized_url, limit=limit) or None
+                    source = "monid" if videos else source
+                except social_data.SocialDataUnavailable:
+                    videos = None
+        if videos is None:
+            videos = cls.get_channel_shorts(normalized_url, limit=limit, cookies_from_browser=cookies_from_browser)
 
         valid_videos: List[Dict[str, Any]] = []
         for v in videos:
@@ -223,6 +235,7 @@ class CompetitorScraper:
             "median_views": int(median_views),
             "average_views": int(avg_views),
             "total_scanned": len(valid_videos),
+            "source": source,
             "outliers": outliers,
         }
 

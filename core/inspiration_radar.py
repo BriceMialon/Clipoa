@@ -113,10 +113,15 @@ def _probe(url: str) -> Optional[Dict[str, Any]]:
         info = json.loads(p.stdout.splitlines()[0])
     except Exception:
         return None
+    platform = "tiktok" if "tiktok.com" in url else "instagram"
+    return _from_info(info, url, platform)
+
+
+def _from_info(info: Dict[str, Any], url: str, platform: str) -> Optional[Dict[str, Any]]:
+    """Fiche radar depuis des métadonnées au format yt-dlp (yt-dlp ou core/social_data)."""
     dur = int(info.get("duration") or 0)
     if dur and dur > MAX_DURATION:
         return None
-    platform = "tiktok" if "tiktok.com" in url else "instagram"
     views = int(info.get("view_count") or 0)
     likes = int(info.get("like_count") or 0)
     comments = int(info.get("comment_count") or 0)
@@ -139,7 +144,37 @@ def _probe(url: str) -> Optional[Dict[str, Any]]:
         "age_days": round(days, 1) if days is not None else None,
         "thumbnail": f"/api/thumb?url={quote_plus(thumb)}" if thumb.startswith("https://") else "",
         "score": viral_score(views, likes, comments, days),
+        "source": "monid" if info.get("_source") == "monid" else "yt-dlp",
     }
+
+
+# Appels API par scan : 3 requêtes par plateforme et par langue (le quota gratuit Monid est de 200/jour)
+API_QUERIES_PER_LANG = 3
+
+
+def _scan_api(langs: List[str], plats: List[str]) -> "tuple":
+    """Vidéos trouvées par core/social_data. Renvoie (fiches, message d'erreur éventuel)."""
+    from core import social_data
+    out: List[Dict[str, Any]] = []
+    seen = set()
+    err = ""
+    for lg in langs:
+        for q in AI_QUERIES[lg][:API_QUERIES_PER_LANG]:
+            for plat in plats:
+                try:
+                    found = social_data.search_videos(q, platform=plat, limit=20)
+                except social_data.SocialDataUnavailable as e:
+                    return out, str(e)
+                for info in found:
+                    url = info.get("webpage_url") or ""
+                    if not url or url in seen:
+                        continue
+                    seen.add(url)
+                    info["_source"] = "monid"
+                    v = _from_info(info, url, plat)
+                    if v:
+                        out.append(v)
+    return out, err
 
 
 def _looks_ai(v: Dict[str, Any]) -> bool:
@@ -210,11 +245,23 @@ def _ai_review(videos: List[Dict[str, Any]], lang: str) -> None:
 
 def scan(lang: str = "fr", platforms: Optional[List[str]] = None, max_age_days: int = 30) -> Dict[str, Any]:
     lang = lang if lang in ("fr", "en", "all") else "fr"
-    platforms = [p for p in (platforms or ["tiktok", "instagram"]) if p in ("tiktok", "instagram")] or ["tiktok", "instagram"]
+    platforms = [p for p in (platforms or ["tiktok", "instagram"]) if p in ("tiktok", "instagram", "youtube")] or ["tiktok", "instagram"]
     langs = ["fr", "en"] if lang == "all" else [lang]
     _STATE.update(progress="Recherche des vidéos IA récentes…", error="")
+    vids: List[Dict[str, Any]] = []
+    # 1) Service de données sociales (Monid) s'il est branché : TikTok + YouTube Shorts en quelques appels
+    from core import social_data
+    api_plats: List[str] = []
+    if social_data.is_configured():
+        api_plats = [p for p in ("tiktok", "youtube") if p in platforms or p == "youtube"]
+        api_vids, api_err = _scan_api(langs, api_plats)
+        vids.extend(api_vids)
+        if not api_vids:
+            api_plats = []  # panne ou quota : on repasse tout par la méthode locale
+            if api_err:
+                _STATE["progress"] = f"{api_err} Méthode locale…"
     links: List[str] = []
-    jobs = [(q, p, lg) for lg in langs for q in AI_QUERIES[lg] for p in platforms]
+    jobs = [(q, p, lg) for lg in langs for q in AI_QUERIES[lg] for p in platforms if p not in api_plats]
     with ThreadPoolExecutor(max_workers=6) as ex:
         for found in ex.map(lambda a: _search_links(*a), jobs):
             for u in found:
@@ -223,7 +270,7 @@ def scan(lang: str = "fr", platforms: Optional[List[str]] = None, max_age_days: 
     links = links[:70]
     _STATE["progress"] = f"Lecture des chiffres de {len(links)} vidéos…"
     with ThreadPoolExecutor(max_workers=6) as ex:
-        vids = [v for v in ex.map(_probe, links) if v]
+        vids.extend(v for v in ex.map(_probe, links) if v)
     # récentes + qui ont vraiment marché + style IA
     fresh = [v for v in vids if v.get("age_days") is None or v["age_days"] <= max_age_days]
     strong = [v for v in fresh if v["views"] >= MIN_VIEWS or (v["platform"] == "instagram" and v["likes"] >= 3000)]
@@ -237,7 +284,8 @@ def scan(lang: str = "fr", platforms: Optional[List[str]] = None, max_age_days: 
     report = {
         "updated_at": time.strftime("%Y-%m-%d %H:%M"),
         "lang": lang,
-        "platforms": platforms,
+        "platforms": platforms + [p for p in api_plats if p not in platforms],
+        "source": "monid" if api_plats else "local",
         "max_age_days": max_age_days,
         "checked": len(vids),
         "videos": final[:24],

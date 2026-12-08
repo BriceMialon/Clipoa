@@ -21,6 +21,7 @@ PUBLIC_BLOCKED_PREFIXES = (
     "/api/night/",
     "/api/cine/",
     "/api/inspiration",
+    "/api/social-data",
     "/api/make-like",
     "/api/plugins/from-reference",
     "/api/clone",
