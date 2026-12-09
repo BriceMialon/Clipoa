@@ -28,6 +28,13 @@ def _avatars() -> Dict[str, str]:
         return {}
 
 
+def _avatar_expired(url: str, now: Optional[float] = None) -> bool:
+    """Les photos TikTok sont des liens signés qui expirent (x-expires=<horodatage>) : au-delà, image cassée."""
+    import re
+    m = re.search(r"[?&]x-expires=(\d{9,11})", url or "")
+    return bool(m) and int(m.group(1)) < (now or time.time()) + 600
+
+
 def _save_avatar(k: str, url: str) -> None:
     with _LOCK:
         d = _avatars()
@@ -76,7 +83,7 @@ def list_accounts(fetch_avatars: bool = True) -> List[Dict[str, Any]]:
             if not isinstance(cfg, dict) or not cfg.get("access_token"):
                 continue
             k = f"{plat}:{key}"
-            if fetch_avatars and k not in av:
+            if fetch_avatars and (k not in av or _avatar_expired(av.get(k) or "")):
                 url = _fetch_avatar(plat, key)
                 _save_avatar(k, url)
                 av[k] = url

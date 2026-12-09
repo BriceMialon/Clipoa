@@ -4,6 +4,7 @@ import json
 import logging
 import re
 import threading
+import time
 from typing import Optional, Dict, Any
 from config import CLAUDE_CLI_PATH, ANTHROPIC_API_KEY, USE_CLAUDE_CLI, STORAGE_DIR
 from core.settings_store import load_settings, record_claude_usage, get_claude_quota_summary, reset_claude_quota_counter, save_live_claude_quota
@@ -14,6 +15,10 @@ logger = logging.getLogger("ClaudeBridge")
 class ClaudeQuotaExceededError(RuntimeError):
     """Raised when the active Claude account hits its 5h/rate limit so jobs can pause & resume cleanly."""
     pass
+
+
+class ClaudeUnavailableError(RuntimeError):
+    """Ni le compte Claude (CLI) ni une clé API n'ont pu répondre : on arrête au lieu d'inventer un texte."""
 
 
 QUOTA_KEYWORDS = ("rate limit", "usage limit", "hit your limit", "quota", "429", "limit reached", "too many requests")
@@ -31,6 +36,9 @@ class ClaudeBridge:
 
     _last_mode: str = "unknown"
     _cached_cli_auth: Optional[bool] = None
+    _cli_auth_checked_at: float = 0.0
+    _cli_version_cache: Dict[str, str] = {}
+    CLI_AUTH_TTL_S = 300
     _login_state: Dict[str, Any] = {"running": False, "url": "", "output": "", "done": False}
 
     @classmethod
@@ -68,14 +76,25 @@ class ClaudeBridge:
         message = ""
 
         if cli_exists:
+            # `claude --version` coûte ~0,1 s et ne change qu'à la mise à jour du CLI (date du fichier)
             try:
-                v_res = subprocess.run([CLAUDE_CLI_PATH, "--version"], capture_output=True, text=True, timeout=5)
-                cli_version = v_res.stdout.strip()
-            except Exception:
-                cli_version = "inconnu"
+                mtime = str(os.path.getmtime(os.path.realpath(CLAUDE_CLI_PATH)))
+            except OSError:
+                mtime = ""
+            cli_version = cls._cli_version_cache.get(mtime, "")
+            if not cli_version:
+                try:
+                    v_res = subprocess.run([CLAUDE_CLI_PATH, "--version"], capture_output=True, text=True, timeout=5)
+                    cli_version = v_res.stdout.strip()
+                    if cli_version:
+                        cls._cli_version_cache = {mtime: cli_version}
+                except Exception:
+                    cli_version = "inconnu"
 
-            # Fast auth check via `claude auth status` (< 1s)
-            if live_probe or cls._cached_cli_auth is None:
+            # Fast auth check via `claude auth status` (< 1s), revérifié périodiquement
+            # (une déconnexion faite hors de ClipRoll doit finir par se voir)
+            stale = time.time() - cls._cli_auth_checked_at > cls.CLI_AUTH_TTL_S
+            if live_probe or cls._cached_cli_auth is None or stale:
                 try:
                     st_res = subprocess.run(
                         [CLAUDE_CLI_PATH, "auth", "status"],
@@ -94,6 +113,7 @@ class ClaudeBridge:
                     cli_authenticated = False
 
                 cls._cached_cli_auth = cli_authenticated
+                cls._cli_auth_checked_at = time.time()
                 if cli_authenticated:
                     message = f"Connecté à ton compte Claude Pro/Max{f' ({auth_email})' if auth_email else ''}"
                 else:
@@ -231,6 +251,7 @@ class ClaudeBridge:
         if cls._api_mode():
             return cls._api_query(prompt, system_prompt, action, model)
 
+        failure = ""
         # 1. Try Claude CLI first if enabled
         if USE_CLAUDE_CLI and os.path.exists(CLAUDE_CLI_PATH):
             try:
@@ -265,6 +286,7 @@ class ClaudeBridge:
                     out_tok = 0
                     cache_tok = 0
                     canon_model = chosen_model
+                    cli_error = ""
 
                     for line in result.stdout.splitlines():
                         line = line.strip()
@@ -275,6 +297,10 @@ class ClaudeBridge:
                             if ev.get("type") == "rate_limit_event" and ev.get("rate_limit_info"):
                                 save_live_claude_quota(ev["rate_limit_info"])
                             elif ev.get("type") == "result" and "result" in ev:
+                                if ev.get("is_error"):
+                                    # message d'erreur de la CLI, pas une réponse : traité plus bas
+                                    cli_error = str(ev.get("result") or "")[:200]
+                                    continue
                                 out_txt = str(ev.get("result") or "").strip()
                                 real_cost = float(ev.get("total_cost_usd") or 0.0)
                                 u = ev.get("usage") or {}
@@ -287,6 +313,10 @@ class ClaudeBridge:
                         except Exception:
                             continue
 
+                    if not out_txt and cli_error:
+                        if any(k in cli_error.lower() for k in QUOTA_KEYWORDS):
+                            raise ClaudeQuotaExceededError(f"Quota Claude atteint : {cli_error}")
+                        raise RuntimeError(f"Claude a répondu par une erreur : {cli_error}")
                     if not out_txt:
                         out_txt = result.stdout.strip()
 
@@ -308,13 +338,18 @@ class ClaudeBridge:
                         raise ClaudeQuotaExceededError(f"Quota Claude atteint : {combined_err[:180]}")
                     if "not logged in" in low_err or "please run /login" in low_err:
                         cls._cached_cli_auth = False
+                        failure = "ton compte Claude n'est pas connecté"
                         logger.warning("Claude CLI non connecté.")
                     else:
+                        failure = f"Claude a répondu par une erreur ({combined_err[:160]})"
                         logger.warning(f"Claude CLI error: {combined_err[:200]}")
             except ClaudeQuotaExceededError:
                 raise
             except Exception as e:
+                failure = f"Claude n'a pas répondu ({str(e)[:160]})"
                 logger.warning(f"Claude CLI execution failed: {e}")
+        else:
+            failure = "Claude n'est pas installé sur cet ordinateur"
 
         # 2. Repli : clé API de l'utilisateur (ou ANTHROPIC_API_KEY)
         from core import anthropic_api as _aapi
@@ -322,12 +357,21 @@ class ClaudeBridge:
             try:
                 return cls._api_query(prompt, system_prompt, action, model)
             except Exception as e:
+                failure = f"la clé API Anthropic a échoué ({str(e)[:160]})"
                 logger.error(f"Anthropic API request failed: {e}")
 
-        # 3. Graceful intelligent fallback
-        cls._last_mode = "fallback"
-        logger.warning("Mode démo autonome actif.")
-        return cls._generate_fallback(prompt, system_prompt or "")
+        # 3. Texte de démonstration : réservé aux tests (CLIPOA_DEMO_FALLBACK=1). Avant, il était renvoyé en
+        #    silence : une vidéo (et la nuit, le Pilote auto) se fabriquait avec un script générique
+        #    « Le secret derrière… » et une validation qualité inventée « 9/10 VALIDE ».
+        if os.getenv("CLIPOA_DEMO_FALLBACK") == "1":
+            cls._last_mode = "fallback"
+            logger.warning("Mode démo autonome actif.")
+            return cls._generate_fallback(prompt, system_prompt or "")
+        cls._last_mode = "unavailable"
+        raise ClaudeUnavailableError(
+            f"Impossible d'écrire avec l'IA : {failure or 'Claude ne répond pas'}. "
+            "Connecte ton compte Claude dans Connexions (ou ajoute ta clé API), puis relance."
+        )
 
     @classmethod
     def query_with_images(
@@ -494,6 +538,19 @@ class ClaudeBridge:
                             chunks.append(delta)
                             yield delta
                 elif et == "result":
+                    if ev.get("is_error") and not chunks:
+                        # Erreur renvoyée par la CLI (« Not logged in · Please run /login », quota…) :
+                        # ne jamais la streamer comme si c'était le script écrit par l'IA.
+                        err_txt = str(ev.get("result") or ev.get("subtype") or "erreur inconnue")[:200]
+                        low = err_txt.lower()
+                        if any(k in low for k in QUOTA_KEYWORDS):
+                            raise ClaudeQuotaExceededError(f"Quota Claude atteint : {err_txt}")
+                        if "not logged in" in low or "please run /login" in low or "invalid api key" in low:
+                            cls._cached_cli_auth = False
+                            raise ClaudeUnavailableError(
+                                "Impossible d'écrire avec l'IA : ton compte Claude n'est pas connecté. "
+                                "Connecte ton compte Claude dans Connexions (ou ajoute ta clé API), puis relance.")
+                        raise RuntimeError(f"Erreur Claude CLI : {err_txt}")
                     real_cost = float(ev.get("total_cost_usd") or 0.0)
                     u = ev.get("usage") or {}
                     in_tok = int(u.get("input_tokens") or 0)
