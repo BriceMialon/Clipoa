@@ -2477,50 +2477,9 @@
       box.innerHTML = html;
     }
 
-    function onScriptTemplateChange() {
-      const sel = document.getElementById('fab-template-select');
-      const delBtn = document.getElementById('fab-tpl-del-btn');
-      if (delBtn && sel) {
-        const tpl = (SCRIPT_TEMPLATES || []).find(t => t.id === sel.value);
-        delBtn.style.display = (sel.value && sel.value !== 'default' && !(tpl && tpl.builtin)) ? 'inline-flex' : 'none';
-      }
-    }
 
-    function refreshScriptTemplatesSelect(templates, selectId = null) {
-      SCRIPT_TEMPLATES = templates || SCRIPT_TEMPLATES;
-      const sel = document.getElementById('fab-template-select');
-      if (!sel) return;
-      const cur = selectId || sel.value || 'default';
-      sel.innerHTML = SCRIPT_TEMPLATES.map(t =>
-        `<option value="${escHtml(t.id)}" ${t.id === cur ? 'selected' : ''}>${escHtml(t.name)}${t.id === 'default' ? ' (Par défaut)' : (t.builtin ? '' : ' (Perso)')}</option>`
-      ).join('');
-      onScriptTemplateChange();
-    }
 
-    async function uploadCustomScriptTemplate(inputEl) {
-      const file = inputEl?.files?.[0];
-      if (!file) return;
-      const fd = new FormData();
-      fd.append('file', file);
-      const customName = val('fab-tpl-name') || file.name.replace(/\.(md|txt|markdown)$/i, '');
-      fd.append('name', customName);
-      const res = await apiJson('/api/script-templates', { method: 'POST', body: fd });
-      inputEl.value = '';
-      if (res.error) return toast(res.error);
-      const nameInp = document.getElementById('fab-tpl-name');
-      if (nameInp) nameInp.value = '';
-      refreshScriptTemplatesSelect(res.templates, res.template?.id);
-      toast(`✓ Template « ${res.template?.name || customName} » importé !`);
-    }
 
-    async function deleteSelectedScriptTemplate() {
-      const sel = document.getElementById('fab-template-select');
-      if (!sel || !sel.value || sel.value === 'default') return;
-      const res = await apiJson('/api/script-templates/' + encodeURIComponent(sel.value), { method: 'DELETE' });
-      if (res.error) return toast(res.error);
-      refreshScriptTemplatesSelect(res.templates, 'default');
-      toast('Template supprimé.');
-    }
 
     // Champ unique : une idée courte ou un script complet, détecté automatiquement
     function detectFabInputMode(txt) {
@@ -2589,29 +2548,7 @@
       updateFabReviewMeta();
     }
 
-    function validateFabScript() {
-      if (!val('fab-review-text')) return toast('Génère ou écris d’abord un script.');
-      const b = document.getElementById('fab-review-validated-badge');
-      if (b) b.style.display = 'inline-flex';
-      toast('✓ Script validé ! Tu peux choisir le rendu et fabriquer la vidéo.');
-      updateCreateCTA();
-    }
 
-    function clearGeneratedFabScript() {
-      const box = document.getElementById('fab-script-review-box');
-      if (box) box.style.display = 'none';
-      const ta = document.getElementById('fab-review-text');
-      if (ta) ta.value = '';
-      const ti = document.getElementById('fab-review-title');
-      if (ti) ti.value = '';
-      const ref = document.getElementById('fab-refine-input');
-      if (ref) ref.value = '';
-      const b = document.getElementById('fab-review-validated-badge');
-      if (b) b.style.display = 'none';
-      const st = document.getElementById('fab-gen-script-status');
-      if (st) st.textContent = '';
-      updateCreateCTA();
-    }
 
     async function refineFabriqueScript() {
       const current_script = val('fab-review-text');
@@ -3051,22 +2988,6 @@
       toast('Style de sous-titres sélectionné !');
     }
 
-    async function previewStudioVoice(btn) {
-      const prev = btn.textContent;
-      btn.disabled = true; btn.textContent = '…';
-      try {
-        const data = await apiJson('/api/voice/preview', {
-          method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ voice: getSelectedVoiceValue() })
-        });
-        if (data.error) return toast(data.error);
-        const audio = new Audio(data.audio_url);
-        audio.play();
-        toast('Lecture de ta voix Studio');
-      } finally {
-        btn.disabled = false; btn.textContent = prev;
-      }
-    }
 
     // ===== Moteurs, Rendu & Navigation Spatiale =====
     function selectEngine(eng) {
@@ -3617,7 +3538,6 @@
       m.classList.remove('open');
       _restoreFocus(id);
     }
-    function toggleEl(id) { document.getElementById(id)?.classList.toggle('open'); }
     // Rôle dialogue sur toutes les modales.
     document.querySelectorAll('.modal-bg').forEach(m => {
       const box = m.querySelector('.modal');
@@ -3716,13 +3636,7 @@
       pill.style.transform = `translate3d(0, ${active.offsetTop}px, 0)`;
     }
 
-    function syncAllLiquidPills() {
-      syncSidebarLiquidPill();
-    }
 
-    function switchDiffusionTab(tab) {
-      showView(tab === 'perf' ? 'perf' : 'auto');
-    }
 
     function setMode(mode) {
       if (mode === 'cloner') showView('analyse');
@@ -4636,37 +4550,7 @@
     }
 
     // ===== Concurrents & Clonage =====
-    async function scanOrAnalyze() {
-      const url = val('scan-url');
-      if (!url) return toast('Colle un @compte ou le lien d’un short.');
-      if (url.includes('/shorts/') || url.includes('/reel/') || url.includes('/video/') || url.includes('watch?v=') || url.includes('youtu.be/')) return analyzeSingleShort(url);
-      return scanCompetitor();
-    }
 
-    async function analyzeSingleShort(url) {
-      if (!checkClaudeQuotaGuard('analyze', 3)) return;
-      analyzedUrl = url;
-      toast('Téléchargement, transcription Whisper & analyse virale…');
-      const btn = document.getElementById('scan-btn');
-      if (btn) { btn.disabled = true; btn.textContent = 'Analyse…'; }
-      try {
-        const data = await apiJson('/api/analyze-short', {
-          method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ url, cookies: val('scan-cookies') })
-        });
-        if (data.error) return toast('Erreur : ' + data.error);
-        const m = data.metadata || {}, a = data.analysis || {};
-        document.getElementById('an-title').textContent = m.title || 'Analyse virale & Script';
-        document.getElementById('an-meta').textContent = `${m.uploader ? m.uploader + ' · ' : ''}${(m.views||0).toLocaleString()} vues · ${Math.round(data.duration || m.duration || 0)}s`;
-        document.getElementById('an-why').textContent = a.why_it_worked || a.reusable_template || 'Structure à forte rétention.';
-        document.getElementById('an-hook').innerHTML = a.hook_formula ? `<b>Hook :</b> ${escHtml(a.hook_formula)}` : '';
-        const arc = Array.isArray(a.narrative_arc) ? a.narrative_arc.join(' → ') : (a.narrative_arc || '');
-        document.getElementById('an-arc').innerHTML = arc ? `<b>Structure :</b> ${escHtml(arc)}` : '';
-        document.getElementById('an-script').value = data.transcript || '';
-        document.getElementById('an-custom-title').value = m.title || 'Ma version améliorée';
-        openModal('modal-analyze');
-      } finally { if (btn) { btn.disabled = false; btn.textContent = 'Analyser & Copier →'; } }
-    }
 
     async function makeFromEditedScript() {
       const script_text = val('an-script'), title = val('an-custom-title') || 'Short personnalisé';
@@ -4694,12 +4578,6 @@
       openModal('modal-script-lab');
     }
 
-    function openScriptLab(prefillTitle = '', prefillScript = '') {
-      if (prefillTitle) document.getElementById('lab-title').value = prefillTitle;
-      if (prefillScript) document.getElementById('lab-script').value = prefillScript;
-      else if (!val('lab-topic') && val('main-topic')) document.getElementById('lab-topic').value = val('main-topic');
-      openModal('modal-script-lab');
-    }
 
     let labLoadTimer = null;
 
@@ -4831,88 +4709,9 @@
       trackJob();
     }
 
-    async function proposeFromCompetitors() {
-      if (!lastScannedOutliers.length) return toast('Scanne un concurrent d’abord.');
-      const engine = val('comp-ai-engine') || 'claude';
-      if (engine === 'claude' && !checkClaudeQuotaGuard('analyze', 3)) return;
-      const niche = val('comp-ai-niche') || 'ma chaîne';
-      const box = document.getElementById('comp-ai-ideas');
-      box.innerHTML = '<div style="font-size:13px; color:var(--muted); padding:10px 0;">L’équipe analyse ces pépites et prépare 5 idées + scripts…</div>';
-      const data = await apiJson('/api/script-lab/from-competitors', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ outliers: lastScannedOutliers, niche, engine })
-      });
-      if (data.error) { box.innerHTML = ''; return toast('Erreur : ' + data.error); }
-      refreshClaudeQuota();
-      const ideas = data.ideas || [];
-      window._compGeneratedIdeas = ideas;
-      box.innerHTML = ideas.map((it, idx) => `
-        <div class="setting-row">
-          <div style="flex:1; min-width:0;">
-            <div style="color:var(--ink); font-weight:600; font-size:14px;">${escHtml(it.title || 'Idée #' + (idx+1))}</div>
-            <div style="color:var(--muted); font-size:12.5px; margin-top:2px;">${escHtml(it.why_viral || '')}</div>
-          </div>
-          <button class="btn btn-primary btn-xs" onclick="openCompIdeaInLab(${idx})">Ouvrir & Modifier</button>
-        </div>
-      `).join('') || '<div style="color:var(--muted); font-size:13px;">Aucune idée générée.</div>';
-    }
 
-    function openCompIdeaInLab(idx) {
-      const it = (window._compGeneratedIdeas || [])[idx];
-      if (!it) return;
-      openScriptLab(it.title || '', it.script || '');
-    }
 
-    function analyzeOutlierIdx(idx) {
-      const o = lastScannedOutliers[idx];
-      if (o && o.url) analyzeSingleShort(o.url);
-    }
-    function cloneOutlierIdx(idx) {
-      const o = lastScannedOutliers[idx];
-      if (o && o.url) openCloneModal(o.url, o.title || '');
-    }
 
-    async function scanCompetitor() {
-      const url = val('scan-url');
-      if (!url) return toast('Colle un @compte ou une URL.');
-      const btn = document.getElementById('scan-btn');
-      btn.disabled = true; btn.textContent = 'Scan…';
-      try {
-        const data = await apiJson('/api/scan', {
-          method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ url, threshold: 2.0, cookies: val('scan-cookies') })
-        });
-        if (data.error) return toast(data.error);
-        lastScannedOutliers = data.outliers || [];
-        const aiBox = lastScannedOutliers.length ? `
-          <div style="background:var(--glass-soft); border:1px solid var(--border); border-radius:16px; padding:14px; margin-bottom:14px;">
-            <div style="font-weight:700; color:var(--ink); font-size:13.5px; margin-bottom:8px;">5 idées & scripts inspirés de ces pépites</div>
-            <div style="display:flex; gap:8px; flex-wrap:wrap;">
-              <input type="text" id="comp-ai-niche" class="input-sm" style="flex:1; min-width:150px;" placeholder="Ta niche…">
-              <select id="comp-ai-engine" class="input-sm" style="width:auto;">
-                <option value="claude">Claude ${escHtml(CLAUDE_MODEL_NAME)}</option>
-                <option value="gemini">Google Gemini</option>
-              </select>
-              <button class="btn btn-primary btn-sm" onclick="proposeFromCompetitors()">Générer 5 scripts</button>
-            </div>
-            <div id="comp-ai-ideas" style="margin-top:8px;"></div>
-          </div>` : '';
-        const header = `<div style="font-size:13px; color:var(--muted); margin-bottom:10px;">${data.total_scanned} vidéos scannées · Médiane : <b style="color:var(--ink);">${(data.median_views||0).toLocaleString()} vues</b> · ${data.outliers.length} pépite(s)</div>`;
-        document.getElementById('scan-results').innerHTML = header + aiBox + (lastScannedOutliers.map((o, idx) => {
-          const dur = o.duration ? ` · ${o.duration}s` : '';
-          return `<div class="setting-row">
-            <div style="min-width:0; flex:1;">
-              <div style="color:var(--ink);font-weight:600;font-size:14px;">${escHtml(o.title || '')}</div>
-              <div style="color:var(--muted);font-size:12.5px;margin-top:2px;"><b style="color:var(--accent);">${o.ratio}x médiane</b> · ${(o.views||0).toLocaleString()} vues${dur}</div>
-            </div>
-            <div style="display:flex; gap:8px; flex-shrink:0;">
-              <button class="btn btn-ghost btn-xs" onclick="analyzeOutlierIdx(${idx})">Script</button>
-              <button class="btn btn-coral btn-xs" onclick="cloneOutlierIdx(${idx})">Copier</button>
-            </div>
-          </div>`;
-        }).join('') || '<p style="color:var(--muted);font-size:13.5px;">Aucune pépite au-dessus de 2x la médiane.</p>');
-      } finally { btn.disabled = false; btn.textContent = 'Analyser & Copier →'; }
-    }
 
     function openCloneModal(url, title) { pendingCloneUrl = url; document.getElementById('clone-source-title').textContent = title; openModal('modal-clone'); }
     async function confirmClone() {
@@ -5053,54 +4852,6 @@
       setTimeout(() => location.reload(), 500);
     }
 
-    function openSocialConnectModal(platformOrProvider, returnFrom = 'auto') {
-      const key = (platformOrProvider || '').toLowerCase();
-      const provider = (key === 'instagram' || key === 'facebook') ? 'meta' : key;
-      pendingOAuthProvider = provider;
-      pendingOAuthTarget = key || provider;
-      pendingOAuthFrom = returnFrom || 'auto';
-
-      const cbOrigin = (location.hostname === '127.0.0.1' || location.hostname === 'localhost')
-        ? ('http://localhost:' + (location.port || '8080'))
-        : location.origin;
-
-      const cfg = {
-        youtube: {
-          name: 'YouTube Shorts',
-          url: 'https://console.cloud.google.com/apis/credentials/oauthclient',
-          cb: cbOrigin + '/oauth/youtube/callback',
-          sub: 'Crée un ID client OAuth « Application Web » sur Google Cloud, ajoute cette URI de redirection, puis connecte ta chaîne en 1 clic.',
-          phId: 'Client ID (.apps.googleusercontent.com)',
-          phSec: 'Client Secret (GOCSPX-…)',
-        },
-        tiktok: {
-          name: 'TikTok',
-          url: 'https://developers.tiktok.com/apps/',
-          cb: cbOrigin + '/oauth/tiktok/callback',
-          sub: 'Active « Login Kit » + « Content Posting API » sur TikTok Developers, ajoute cette URI (ou celle du Relais HTTPS), puis connecte ton compte.',
-          phId: 'TikTok Client Key',
-          phSec: 'TikTok Client Secret',
-        },
-        meta: {
-          name: key === 'instagram' ? 'Instagram Reels (Meta)' : (key === 'facebook' ? 'Facebook Reels' : 'Instagram & Facebook'),
-          url: 'https://developers.facebook.com/apps/',
-          cb: cbOrigin + '/oauth/meta/callback',
-          sub: 'Crée une App Meta « Business » avec Facebook Login, ajoute cette URI de redirection OAuth, puis connecte ton compte Instagram Pro / Page.',
-          phId: 'Meta App ID',
-          phSec: 'Meta App Secret',
-        },
-      }[provider] || { name: provider, url: '#', cb: cbOrigin + '/oauth/' + provider + '/callback', sub: '', phId: 'Client ID', phSec: 'Client Secret' };
-
-      document.getElementById('sc-title').textContent = 'Brancher ' + cfg.name;
-      document.getElementById('sc-sub').textContent = cfg.sub;
-      document.getElementById('sc-cb-url').textContent = cfg.cb;
-      document.getElementById('sc-console-link').href = cfg.url;
-      document.getElementById('sc-cid').placeholder = cfg.phId;
-      document.getElementById('sc-csec').placeholder = cfg.phSec;
-      document.getElementById('sc-cid').value = '';
-      document.getElementById('sc-csec').value = '';
-      openModal('modal-social-connect');
-    }
 
     async function saveAndRedirectOAuth() {
       const cid = val('sc-cid'), csec = val('sc-csec');
@@ -5494,12 +5245,6 @@
       setTimeout(() => location.reload(), 400);
     }
 
-    async function syncDriveLocal() {
-      const data = await apiJson('/api/drive/sync', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ folder_path: val('drive-local-path') }) });
-      if (data.error) return toast(data.error);
-      toast('Univers Drive synchronisé !');
-      setTimeout(() => location.reload(), 700);
-    }
 
     async function saveOAuthApp(provider, client_id, client_secret) {
       const data = await apiJson('/api/social/oauth-app', {
@@ -5530,22 +5275,6 @@
       } finally { btn.disabled = false; if (ld) ld.style.display = 'none'; }
     }
 
-    async function syncPulseAnalytics() {
-      const engine = val('an-engine') || 'gemini';
-      if (engine === 'claude' && !checkClaudeQuotaGuard('analyze', 3)) return;
-      const btn = document.getElementById('an-sync-btn');
-      btn.disabled = true;
-      toast('Synchronisation de tes vidéos publiées…');
-      try {
-        const data = await apiJson('/api/analytics/internal/sync', {
-          method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ engine })
-        });
-        if (data.error) return toast('Erreur : ' + data.error);
-        toast(data.analyzed_count ? `${data.analyzed_count} vidéo(s) mise(s) à jour !` : 'Aucune nouvelle publication Pulse à analyser.');
-        if (data.analyzed_count) setTimeout(() => location.href = '/?open=perf', 600);
-      } finally { btn.disabled = false; }
-    }
 
     async function deleteInternalReport(id) {
       if (!(await ClipRollMoments.holdConfirm('Supprimer ce rapport ?'))) return;
@@ -5556,46 +5285,9 @@
 
     let selectedExtLang = '{{ external_report.lang or "fr" }}';
 
-    function selectExtLang(lang, btn) {
-      selectedExtLang = lang;
-      document.querySelectorAll('#ext-lang-pills .chip').forEach(b => b.classList.remove('actif'));
-      if (btn) btn.classList.add('actif');
-    }
 
-    function filterWallPlatform(plat, btn) {
-      document.querySelectorAll('#wall-plat-filter .chip').forEach(b => b.classList.remove('actif'));
-      if (btn) btn.classList.add('actif');
-      document.querySelectorAll('#viral-wall-grid .wall-card').forEach(c => {
-        c.style.display = (plat === 'all' || c.dataset.plat === plat) ? 'flex' : 'none';
-      });
-    }
 
-    async function scanExternalNiches() {
-      const niches = Array.from(document.querySelectorAll('#ext-niches-list .chip.actif')).map(b => b.dataset.niche);
-      const custom_niche = val('ext-custom-niche');
-      const engine = val('an-engine') || 'gemini';
-      if (!niches.length && !custom_niche) return toast('Sélectionne au moins une niche.');
-      if (engine === 'claude' && !checkClaudeQuotaGuard('analyze', 3)) return;
-      const btn = document.getElementById('ext-scan-btn');
-      const ld = document.getElementById('ext-loading');
-      btn.disabled = true; if (ld) ld.style.display = 'block';
-      try {
-        const data = await apiJson('/api/analytics/external/scan', {
-          method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ niches, custom_niche, lang: selectedExtLang, engine })
-        });
-        if (data.error) return toast('Erreur : ' + data.error);
-        toast('Radar des tendances mis à jour !');
-        setTimeout(() => location.href = '/?open=analyse', 500);
-      } finally { btn.disabled = false; if (ld) ld.style.display = 'none'; }
-    }
 
-    function useTrendAngle(angle) {
-      showView('creer');
-      const ta = document.getElementById('main-topic');
-      if (ta) { ta.value = angle; ta.focus(); }
-      toast('Angle chargé dans la Fabrique !');
-    }
 
     // ===== Presets 1-clic & Divulgation progressive =====
     function toggleAdvancedStudio(forceOpen = null) {
@@ -5607,64 +5299,8 @@
       if (btn) btn.textContent = open ? 'Masquer ▴' : 'Personnaliser ▾';
     }
 
-    function applyPreset(id) {
-      const pr = STUDIO_PRESETS.find(p => p.id === id);
-      if (!pr) return;
-      activePresetId = id;
-      document.querySelectorAll('.preset-pill[data-preset-id]').forEach(el => {
-        el.classList.toggle('actif', el.dataset.presetId === id);
-      });
-      selectEngine(pr.engine || 'claude');
-      if (pr.plugin_id && STYLE_PLUGINS.some(p => p.id === pr.plugin_id)) {
-        selectStylePlaque('plugin:' + pr.plugin_id);
-      } else {
-        selectDefaultStyle();
-      }
-      selectRenderType(pr.render || 'motion');
-      selectVoiceProvider(pr.voice_provider || 'free');
-      setVoiceMode(pr.voice_mode || 'auto');
-      const th = document.getElementById('fab-theme');
-      if (th && pr.theme) th.value = pr.theme;
-      const sb = document.getElementById('fab-sub');
-      if (sb && pr.subtitle_style) sb.value = pr.subtitle_style;
-      const rb = document.getElementById('fab-retention-boost');
-      if (rb) rb.checked = pr.retention_boost !== false;
-      updateCreateCTA();
-      toast(`Preset « ${pr.label} » activé`);
-    }
 
-    async function saveCurrentAsPreset() {
-      const label = prompt('Nom de ton preset 1-clic (ex : Style Roblox, Actu Tech, Ma Chaîne) :');
-      if (!label || !label.trim()) return;
-      const payload = {
-        label: label.trim(),
-        engine: createEngine,
-        render: selectedRenderType,
-        plugin_id: activePluginId || '',
-        voice_provider: voiceProvider,
-        voice_mode: voiceMode,
-        theme: val('fab-theme'),
-        subtitle_style: val('fab-sub'),
-        retention_boost: !!document.getElementById('fab-retention-boost')?.checked,
-      };
-      const data = await apiJson('/api/presets', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload)
-      });
-      if (data.error) return toast(data.error);
-      STUDIO_PRESETS = data.presets || STUDIO_PRESETS;
-      toast(`Preset « ${label.trim()} » enregistré !`);
-      setTimeout(() => location.reload(), 500);
-    }
 
-    async function deletePreset(id) {
-      if (!(await ClipRollMoments.holdConfirm('Supprimer ce preset ?'))) return;
-      const data = await apiJson('/api/presets/' + encodeURIComponent(id), { method: 'DELETE' });
-      if (data.error) return toast(data.error);
-      STUDIO_PRESETS = data.presets || STUDIO_PRESETS;
-      document.querySelector(`.preset-pill[data-preset-id="${CSS.escape(id)}"]`)?.remove();
-      toast('Preset supprimé');
-    }
 
     // ===== Semaine en 1 clic (Le Stratège -> Mode Nuit) =====
     let weeklyPlanCache = [];
@@ -5905,10 +5541,6 @@
       }
     }
 
-    function saveAiTaskbarModel() {
-      const sel = document.getElementById('ai-tb-model');
-      if (sel) localStorage.setItem('clipoa_help_model', sel.value);
-    }
 
     function initAiTaskbarModel() {
       const sel = document.getElementById('ai-tb-model');

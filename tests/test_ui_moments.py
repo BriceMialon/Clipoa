@@ -38,7 +38,7 @@ class UiMomentsTest(unittest.TestCase):
         for line in self.html.splitlines():
             if re.search(r"(?<![\w.])confirm\(", line):
                 self.assertNotRegex(line, r"Supprimer|Retirer", line.strip())
-        self.assertGreaterEqual(self.html.count("ClipRollMoments.holdConfirm("), 7)
+        self.assertGreaterEqual(self.html.count("ClipRollMoments.holdConfirm("), 6)  # 7 avant la suppression de deletePreset (code mort)
 
     def test_publish_now_is_hold_button(self):
         self.assertIn("ClipRollMoments.holdify(document.getElementById('btn-pub-now')", self.html)
