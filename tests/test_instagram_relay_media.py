@@ -88,6 +88,16 @@ class TestInstagramRelayMedia(unittest.TestCase):
             os.environ.pop("CLIPOA_MEDIA_TOKEN", None)
             self.assertIsNone(P._relay_media_upload(str(self.video)))
 
+    def test_long_reel_timeout_gives_clear_message(self):
+        with patch.object(P, "_probe_relay_providers", return_value={}), \
+             patch("core.social_publisher.requests.post") as post:
+            fail = _resp(400, {})
+            fail.text = '{"debug_info":{"retriable":false,"type":"ProcessingFailedError"}}'
+            post.side_effect = [_resp(200, {"id": "C1", "uri": "https://rupload.facebook.com/x/C1"}), fail]
+            res = P._publish_instagram(self.cfg, str(self.video), "", "légende")
+        self.assertFalse(res["ok"])
+        self.assertIn("moins de 30 s", res["message"])
+
 
 if __name__ == "__main__":
     unittest.main()

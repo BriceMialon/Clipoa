@@ -2057,6 +2057,13 @@ class FreeSocialPublisher:
                     timeout=300,
                 )
             if up_res.status_code not in (200, 201):
+                if "ProcessingFailedError" in up_res.text:
+                    return {
+                        "ok": False,
+                        "message": "Instagram n'a pas fini de traiter la vidéo à temps (l'envoi direct coupe après ~35 s "
+                        "de traitement chez Meta). Les Reels de moins de 30 s passent ; pour une vidéo plus longue, "
+                        "coupe-la ou active le dépôt temporaire du relais.",
+                    }
                 return {"ok": False, "message": f"Instagram binary upload {up_res.status_code}: {up_res.text[:220]}"}
         elif public_video_url:
             create = requests.post(
