@@ -26,11 +26,10 @@ DEFAULT_OAUTH_RELAY_URL = os.getenv(
 ).strip().rstrip("/")
 
 GRAPH_VERSION = "v21.0"
-# Fournisseurs OAuth : « ig » = API Instagram avec connexion Instagram (Business Login for Instagram),
-# sans Page Facebook ni portefeuille business côté client (compte Instagram Pro suffit).
+# Fournisseurs OAuth : « ig » = API Instagram avec connexion unifiée (Instagram ou Facebook, sans Page
+# Facebook). Seule voie « Instagram sans Page » proposée par Meta aux nouvelles apps (déc. 2026) :
+# Facebook Login for Business + config_id, jeton « system user » sans expiration, API graph.facebook.com.
 OAUTH_PROVIDERS = ("youtube", "tiktok", "meta", "ig")
-IG_LOGIN_SCOPES = "instagram_business_basic,instagram_business_content_publish"
-IG_GRAPH = f"https://graph.instagram.com/{GRAPH_VERSION}"
 
 _LOCK = threading.Lock()
 _STATE_LOCK = threading.Lock()
@@ -70,7 +69,6 @@ PLATFORMS = {
             "page_name",
             "via_relay",
             "auth_api",
-            "expires_at",
         ],
         "help": "Instagram Graph API (Upload binaire direct Reels — Compte Pro/Créateur).",
     },
@@ -677,6 +675,8 @@ class FreeSocialPublisher:
         apps = apps or cls.load_oauth_apps()
         cfg = apps.get(provider, {})
         local_ok = bool(cfg.get("client_id") and cfg.get("client_secret"))
+        if provider == "ig":
+            local_ok = local_ok and bool(cfg.get("config_id"))
         relay_cfg = apps.get("relay", {})
         relay_url = (relay_cfg.get("url") or "").strip().rstrip("/")
         relay_enabled = bool(relay_cfg.get("enabled", True) and relay_url)
@@ -706,6 +706,7 @@ class FreeSocialPublisher:
                 "configured": mode in ("local", "relay"),
                 "mode": mode,
                 "client_id": raw.get(k, {}).get("client_id", ""),
+                "config_id": raw.get(k, {}).get("config_id", ""),
                 "via_relay": mode == "relay",
             }
         out["relay"] = {
@@ -716,7 +717,7 @@ class FreeSocialPublisher:
         return out
 
     @classmethod
-    def save_oauth_app(cls, provider: str, client_id: str, client_secret: str) -> Dict[str, Any]:
+    def save_oauth_app(cls, provider: str, client_id: str, client_secret: str, config_id: str = "") -> Dict[str, Any]:
         if provider not in OAUTH_PROVIDERS:
             raise ValueError("Provider OAuth invalide")
         cid = client_id.strip()
@@ -728,7 +729,17 @@ class FreeSocialPublisher:
                     "choisis « ID client OAuth » (Application Web, pas « Clé API »). Le Client ID finit par .apps.googleusercontent.com."
                 )
         apps = cls.load_oauth_apps()
-        apps[provider] = {"client_id": cid, "client_secret": csec}
+        if provider == "ig":
+            # Même app Meta que la connexion Facebook : ID et secret repris de « meta » s'ils manquent.
+            meta = apps.get("meta", {})
+            cid = cid or meta.get("client_id", "")
+            if not csec and meta.get("client_id") == cid:
+                csec = meta.get("client_secret", "")
+            if not (cid and csec and config_id.strip()):
+                raise ValueError("App ID, clé secrète et ID de configuration Instagram requis.")
+            apps["ig"] = {"client_id": cid, "client_secret": csec, "config_id": config_id.strip()}
+        else:
+            apps[provider] = {"client_id": cid, "client_secret": csec}
         with _LOCK:
             _atomic_write_json(OAUTH_APPS_FILE, apps, mode=0o600)
         return cls.get_public_oauth_apps()[provider]
@@ -797,12 +808,14 @@ class FreeSocialPublisher:
         if provider == "ig":
             params = {
                 "client_id": cid,
+                "config_id": cfg.get("config_id", ""),
                 "redirect_uri": redirect_uri,
                 "response_type": "code",
-                "scope": IG_LOGIN_SCOPES,
+                "override_default_response_type": "true",
+                "prompt": "login",  # affiche le choix « se connecter avec Instagram »
                 "state": nonce,
             }
-            return "https://www.instagram.com/oauth/authorize?" + urlencode(params)
+            return f"https://www.facebook.com/{GRAPH_VERSION}/dialog/oauth?" + urlencode(params)
 
         raise ValueError("Provider OAuth inconnu")
 
@@ -1054,100 +1067,44 @@ class FreeSocialPublisher:
             )
 
         if provider == "ig":
-            r = requests.post(
-                "https://api.instagram.com/oauth/access_token",
-                data={
-                    "client_id": cid,
-                    "client_secret": csec,
-                    "grant_type": "authorization_code",
-                    "redirect_uri": redirect_uri,
-                    "code": code.split("#")[0],
-                },
+            r = requests.get(
+                f"https://graph.facebook.com/{GRAPH_VERSION}/oauth/access_token",
+                params={"client_id": cid, "client_secret": csec, "redirect_uri": redirect_uri, "code": code},
                 timeout=20,
             )
-            if r.status_code != 200:
+            if r.status_code != 200 or not r.json().get("access_token"):
                 raise RuntimeError(f"Erreur token Instagram : {r.text[:250]}")
-            body = r.json()
-            if isinstance(body.get("data"), list) and body["data"]:
-                body = body["data"][0]
-            short_token = body.get("access_token", "")
-            if not short_token:
-                raise RuntimeError("Token Instagram manquant")
-            token, expires_in = short_token, 3600
-            try:
-                ll = requests.get(
-                    "https://graph.instagram.com/access_token",
-                    params={"grant_type": "ig_exchange_token", "client_secret": csec, "access_token": short_token},
-                    timeout=15,
-                )
-                if ll.status_code == 200 and ll.json().get("access_token"):
-                    token = ll.json()["access_token"]
-                    expires_in = int(ll.json().get("expires_in") or 5184000)
-            except Exception:
-                pass
-            return cls._save_ig_login_account(token, expires_in, via_relay=False)
+            return cls._save_ig_login_account(r.json()["access_token"], via_relay=False)
 
         raise ValueError("Provider inconnu")
 
     @classmethod
     def _save_ig_login_account(
-        cls, token: str, expires_in: int, via_relay: bool, ig_user_id: str = "", username: str = ""
+        cls, token: str, via_relay: bool, ig_user_id: str = "", username: str = ""
     ) -> Dict[str, Any]:
-        """Enregistre un compte Instagram connecté par la connexion Instagram (graph.instagram.com)."""
-        if not ig_user_id or not username:
-            me = requests.get(
-                f"{IG_GRAPH}/me",
-                params={"fields": "user_id,username,account_type", "access_token": token},
+        """Enregistre le compte Instagram connecté par la connexion unifiée (jeton du portefeuille du client)."""
+        if not ig_user_id:
+            r = requests.get(
+                f"https://graph.facebook.com/{GRAPH_VERSION}/me/assigned_instagram_accounts",
+                params={"fields": "id,username", "access_token": token},
                 timeout=15,
             )
-            if me.status_code != 200:
-                raise RuntimeError(f"Profil Instagram illisible : {me.text[:200]}")
-            info = me.json()
-            ig_user_id = str(info.get("user_id") or info.get("id") or ig_user_id)
-            username = info.get("username") or username or "instagram"
-        if not ig_user_id:
-            raise RuntimeError("ID du compte Instagram introuvable — vérifie que c'est un compte Pro (Créateur ou Entreprise).")
+            accounts = r.json().get("data", []) if r.status_code == 200 else []
+            if not accounts:
+                raise RuntimeError(
+                    "Aucun compte Instagram partagé avec ClipRoll. Reconnecte-toi et coche ton compte Instagram "
+                    "professionnel (Créateur ou Entreprise)."
+                )
+            ig_user_id = str(accounts[0].get("id") or "")
+            username = accounts[0].get("username") or username
         cls.save_account("instagram", {
             "access_token": token,
             "ig_user_id": ig_user_id,
-            "username": f"@{username.lstrip('@')}",
-            "auth_api": "instagram_login",
-            "expires_at": int(time.time()) + int(expires_in or 3600),
+            "username": f"@{(username or 'instagram').lstrip('@')}",
+            "auth_api": "unified_login",
             "via_relay": via_relay,
         })
         return {"ok": True, "connected_platforms": ["instagram"]}
-
-    @classmethod
-    def _refresh_ig_login_token(cls, cfg: Dict[str, Any]) -> Dict[str, Any]:
-        """Prolonge de 60 jours un jeton de connexion Instagram qui expire dans moins de 10 jours.
-        Pas besoin du secret de l'app : marche aussi pour les comptes connectés par le relais."""
-        if cfg.get("auth_api") != "instagram_login":
-            return cfg
-        exp = int(cfg.get("expires_at") or 0)
-        if not exp or exp - time.time() > 10 * 86400:
-            return cfg
-        try:
-            r = requests.get(
-                "https://graph.instagram.com/refresh_access_token",
-                params={"grant_type": "ig_refresh_token", "access_token": cfg.get("access_token", "")},
-                timeout=15,
-            )
-            if r.status_code == 200 and r.json().get("access_token"):
-                new_cfg = dict(cfg)
-                new_cfg["access_token"] = r.json()["access_token"]
-                new_cfg["expires_at"] = int(time.time()) + int(r.json().get("expires_in") or 5184000)
-                try:
-                    cls.save_account(
-                        "instagram",
-                        {"access_token": new_cfg["access_token"], "expires_at": new_cfg["expires_at"]},
-                        account_key=_account_key("instagram", cfg),
-                    )
-                except Exception:
-                    pass
-                return new_cfg
-        except Exception:
-            pass
-        return cfg
 
     @classmethod
     def handle_relay_done(cls, provider: str, payload: Dict[str, Any], target: str = "") -> Dict[str, Any]:
@@ -1200,7 +1157,6 @@ class FreeSocialPublisher:
         if provider == "ig":
             return cls._save_ig_login_account(
                 token,
-                int(payload.get("expires_in") or 5184000),
                 via_relay=True,
                 ig_user_id=str(payload.get("ig_user_id") or "").strip(),
                 username=str(payload.get("username") or "").strip(),
@@ -1979,11 +1935,9 @@ class FreeSocialPublisher:
         (rupload.facebook.com/ig-api-upload — ZERO ngrok or external S3 URL required!),
         or via public_video_url if explicitly supplied.
         """
-        cfg = cls._refresh_ig_login_token(cfg)
         ig_user_id = cfg.get("ig_user_id")
         token = cfg.get("access_token", "")
-        # Compte connecté par la connexion Instagram : API graph.instagram.com, sinon graph.facebook.com
-        api = IG_GRAPH if cfg.get("auth_api") == "instagram_login" else f"https://graph.facebook.com/{GRAPH_VERSION}"
+        api = f"https://graph.facebook.com/{GRAPH_VERSION}"
         if not ig_user_id:
             return {"ok": False, "message": "IG User ID manquant — reconnecte Instagram via OAuth."}
 

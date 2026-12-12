@@ -21,7 +21,8 @@
  *   - YT_CLIENT_ID, YT_CLIENT_SECRET
  *   - TT_CLIENT_KEY, TT_CLIENT_SECRET
  *   - META_APP_ID, META_APP_SECRET
- *   - IG_APP_ID, IG_APP_SECRET (Instagram App ID / secret de « API setup with Instagram login »)
+ *   - META_IG_CONFIG_ID (ID de configuration « API setup with Unified login » : Instagram sans Page Facebook,
+ *     même app que META_APP_ID / META_APP_SECRET)
  *   - Recommandé : STATE_SECRET (chaîne aléatoire 32+ caractères pour signer le state OAuth)
  *   - Optionnel : ALLOWED_RETURN_ORIGIN (ex: "https://app.clipoa.com")
  */
@@ -165,7 +166,6 @@ async function getStateSigningKey(env) {
     env.YT_CLIENT_SECRET ||
     env.TT_CLIENT_SECRET ||
     env.META_APP_SECRET ||
-    env.IG_APP_SECRET ||
     "";
   if (!rawSecret) return null;
   const enc = new TextEncoder();
@@ -620,7 +620,7 @@ export default {
           youtube: Boolean(env.YT_CLIENT_ID && env.YT_CLIENT_SECRET),
           tiktok: Boolean(env.TT_CLIENT_KEY && env.TT_CLIENT_SECRET),
           meta: Boolean(env.META_APP_ID && env.META_APP_SECRET),
-          ig: Boolean(env.IG_APP_ID && env.IG_APP_SECRET),
+          ig: Boolean(env.META_APP_ID && env.META_APP_SECRET && env.META_IG_CONFIG_ID),
         },
       });
     }
@@ -763,17 +763,19 @@ export default {
       }
 
       if (provider === "ig") {
-        if (!env.IG_APP_ID || !env.IG_APP_SECRET) {
+        if (!env.META_APP_ID || !env.META_APP_SECRET || !env.META_IG_CONFIG_ID) {
           return buildAutoPostPage(returnTo, { error: "relais_instagram_non_configure", nonce, target });
         }
         const p = new URLSearchParams({
-          client_id: env.IG_APP_ID,
+          client_id: env.META_APP_ID,
+          config_id: env.META_IG_CONFIG_ID,
           redirect_uri: redirectUri,
           response_type: "code",
-          scope: "instagram_business_basic,instagram_business_content_publish",
+          override_default_response_type: "true",
+          prompt: "login",
           state,
         });
-        return Response.redirect(`https://www.instagram.com/oauth/authorize?${p.toString()}`, 302);
+        return Response.redirect(`https://www.facebook.com/${GRAPH_VERSION}/dialog/oauth?${p.toString()}`, 302);
       }
     }
 
@@ -960,60 +962,39 @@ export default {
         }
 
         if (provider === "ig") {
-          const shortRes = await fetchWithTimeout("https://api.instagram.com/oauth/access_token", {
-            method: "POST",
-            headers: { "Content-Type": "application/x-www-form-urlencoded" },
-            body: new URLSearchParams({
-              client_id: env.IG_APP_ID,
-              client_secret: env.IG_APP_SECRET,
-              grant_type: "authorization_code",
+          const tokUrl =
+            `https://graph.facebook.com/${GRAPH_VERSION}/oauth/access_token?` +
+            new URLSearchParams({
+              client_id: env.META_APP_ID,
+              client_secret: env.META_APP_SECRET,
               redirect_uri: redirectUri,
-              code: code.split("#")[0],
-            }),
-          });
-          let shortTok = await shortRes.json();
-          if (Array.isArray(shortTok.data) && shortTok.data[0]) shortTok = shortTok.data[0];
-          if (!shortRes.ok || !shortTok.access_token) {
+              code,
+            }).toString();
+          const tokRes = await fetchWithTimeout(tokUrl);
+          const tok = await tokRes.json();
+          if (!tokRes.ok || !tok.access_token) {
             return buildAutoPostPage(returnTo, {
-              error: shortTok.error_message || shortTok.error?.message || "token_instagram_refuse",
+              error: tok.error?.message || "token_instagram_refuse",
               nonce,
               target,
             });
           }
-          let token = shortTok.access_token;
-          let expiresIn = 3600;
-          try {
-            const longRes = await fetchWithTimeout(
-              "https://graph.instagram.com/access_token?" +
-                new URLSearchParams({
-                  grant_type: "ig_exchange_token",
-                  client_secret: env.IG_APP_SECRET,
-                  access_token: shortTok.access_token,
-                }).toString()
-            );
-            const longTok = await longRes.json();
-            if (longRes.ok && longTok.access_token) {
-              token = longTok.access_token;
-              expiresIn = Number(longTok.expires_in) || 5184000;
-            }
-          } catch {}
           let igUserId = "";
           let username = "";
           try {
-            const meRes = await fetchWithTimeout(
-              `https://graph.instagram.com/${GRAPH_VERSION}/me?` +
-                new URLSearchParams({ fields: "user_id,username", access_token: token }).toString()
+            const accRes = await fetchWithTimeout(
+              `https://graph.facebook.com/${GRAPH_VERSION}/me/assigned_instagram_accounts?` +
+                new URLSearchParams({ fields: "id,username", access_token: tok.access_token }).toString()
             );
-            const me = await meRes.json();
-            if (meRes.ok) {
-              igUserId = String(me.user_id || me.id || "");
-              username = String(me.username || "");
+            const acc = await accRes.json();
+            if (accRes.ok && Array.isArray(acc.data) && acc.data[0]) {
+              igUserId = String(acc.data[0].id || "");
+              username = String(acc.data[0].username || "");
             }
           } catch {}
           console.log(JSON.stringify({ event: "oauth_callback_ok", provider: "ig" }));
           return buildAutoPostPage(returnTo, {
-            access_token: token,
-            expires_in: String(expiresIn),
+            access_token: tok.access_token,
             ig_user_id: igUserId,
             username,
             nonce,

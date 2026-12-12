@@ -17,8 +17,8 @@ Modèle :
 
 ## 2026-12-12 17:30 — Claude — Meta : connexion Instagram directe pour tous les clients
 - Branche / PR : claude/project-thread-snt2d8 (brouillon, basée sur #28)
-- Fait : app Meta « ClipRoll » créée (ID 1527700435891323, compte FB secondaire de Brice, mode dev), cas d'usage Instagram + Pages, URI relais. Code : nouveau fournisseur OAuth `ig` = « Instagram API with Instagram Login » (pas de Page FB requise) dans `core/social_publisher.py` + relais (`IG_APP_ID`/`IG_APP_SECRET`) ; publication Reels via graph.instagram.com ; jeton 60 j prolongé avant publication.
-- Prochaine étape : activer « API setup with Instagram login » dans le tableau de bord Meta, coller l'Instagram App ID/secret (relais = accord de Brice pour déployer), publication test, vérification d'entreprise (SIRET), revue d'app.
+- Fait : app Meta « ClipRoll » créée (ID 1527700435891323, compte FB secondaire de Brice, mode dev), cas d'usage Instagram + Pages, URI relais. Meta n'offre plus « Instagram Login » aux nouvelles apps : code = fournisseur OAuth `ig` en « connexion unifiée » (Facebook Login for Business + config_id 29368481226155154, jeton system user sans expiration, `/me/assigned_instagram_accounts`) dans `core/social_publisher.py` + relais (`META_IG_CONFIG_ID`). Portefeuille business « Cliproll » créé (id 1467246845561950), vérification non lancée.
+- Prochaine étape : enregistrer l'ID de configuration dans ClipRoll / le relais (déploiement = accord de Brice), publication test, vérification d'entreprise (SIRET), revue d'app.
 - Attention : relais pas encore redéployé ; ne pas soumettre la revue sans accord de Brice.
 
 ## 2026-12-08 22:30 — Claude — Audit complet de l'app

@@ -1645,10 +1645,11 @@ def api_social_oauth_app():
     provider = (data.get("provider") or "").strip().lower()
     cid = (data.get("client_id") or "").strip()
     csec = (data.get("client_secret") or "").strip()
-    if not cid or not csec:
+    config_id = (data.get("config_id") or "").strip()
+    if provider != "ig" and (not cid or not csec):
         return jsonify({"error": "Client ID et Client Secret requis"}), 400
     try:
-        res = FreeSocialPublisher.save_oauth_app(provider, cid, csec)
+        res = FreeSocialPublisher.save_oauth_app(provider, cid, csec, config_id)
         return jsonify({"app": res, "oauth_apps": FreeSocialPublisher.get_public_oauth_apps()})
     except Exception as e:
         return jsonify({"error": str(e)}), 400

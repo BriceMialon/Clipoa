@@ -1466,11 +1466,13 @@
               <button type="button" class="btn btn-ghost btn-sm" onclick="saveOAuthApp('tiktok', val('oa-tt-id'), val('oa-tt-sec'))">Enregistrer TikTok</button>
             </div>
             <div class="field" style="grid-column:1/-1;">
-              <label>Connexion Instagram directe, sans Page Facebook (<code>{{ oauth_apps.relay.url }}/oauth/ig/callback</code>)</label>
+              <label>Instagram sans Page Facebook — connexion unifiée (<code>{{ oauth_apps.relay.url }}/oauth/ig/callback</code>)</label>
               <div class="grid-2" style="gap:8px;">
-                <input type="text" id="oa-ig-id" class="input-sm" value="{{ oauth_apps.ig.client_id }}" placeholder="Instagram App ID">
-                <input type="password" id="oa-ig-sec" class="input-sm" placeholder="Instagram App Secret">
+                <input type="text" id="oa-ig-cfg" class="input-sm" value="{{ oauth_apps.ig.config_id }}" placeholder="ID de configuration (Meta → API Instagram → Unified login)">
+                <input type="password" id="oa-ig-sec" class="input-sm" placeholder="Clé secrète Meta (vide = celle de Meta ci-dessous)">
               </div>
+              <button type="button" class="btn btn-ghost btn-sm" style="margin-top:6px;" onclick="saveOAuthApp('ig', val('oa-meta-id'), val('oa-ig-sec'), val('oa-ig-cfg'))">Enregistrer Instagram</button>
+            </div>
               <button type="button" class="btn btn-ghost btn-sm" style="margin-top:6px;" onclick="saveOAuthApp('ig', val('oa-ig-id'), val('oa-ig-sec'))">Enregistrer Instagram</button>
             </div>
             <div class="field" style="grid-column:1/-1;">
@@ -5254,10 +5256,10 @@
     }
 
 
-    async function saveOAuthApp(provider, client_id, client_secret) {
+    async function saveOAuthApp(provider, client_id, client_secret, config_id) {
       const data = await apiJson('/api/social/oauth-app', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ provider, client_id, client_secret })
+        body: JSON.stringify({ provider, client_id, client_secret, config_id: config_id || '' })
       });
       if (data.error) return toast(data.error);
       toast('Identifiants ' + provider.toUpperCase() + ' enregistrés !');
