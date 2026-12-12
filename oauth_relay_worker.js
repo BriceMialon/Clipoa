@@ -547,6 +547,69 @@ async function handleSupport(request, env, url, method, ipHash) {
   return jsonResponse({ ok: false, error: "not_found" }, 404);
 }
 
+// ---------- Dépôt temporaire de vidéos pour Instagram (route /media/*) ----------
+// Meta abandonne l'envoi direct (rupload) après ~35 s de traitement : les Reels d'environ 60 s échouent.
+// On dépose donc la vidéo dans R2 et on donne à Meta un lien public non devinable qu'il télécharge.
+// Binding requis : MEDIA_BUCKET (R2). Accès : licence ClipRoll valide (X-Clipoa-License) si REQUIRE_LICENSE = "yes",
+// sinon secret MEDIA_UPLOAD_TOKEN (X-Clipoa-Media-Token). Ajouter une règle de cycle de vie R2 (suppression après 1 jour).
+const MEDIA_MAX_BYTES = 95 * 1024 * 1024;
+const MEDIA_TTL_S = 2 * 3600;
+
+async function mediaAuthorized(request, env) {
+  if (env.REQUIRE_LICENSE === "yes") {
+    return licenseOk(env, request.headers.get("X-Clipoa-License") || "");
+  }
+  const expected = String(env.MEDIA_UPLOAD_TOKEN || "");
+  if (!expected) return false;
+  return timingSafeEqualStr(request.headers.get("X-Clipoa-Media-Token") || "", expected);
+}
+
+async function handleMedia(request, env, url, method, ipHash) {
+  if (!env.MEDIA_BUCKET) return jsonResponse({ ok: false, error: "media_disabled" }, 503);
+
+  if (url.pathname === "/media/upload") {
+    if (method !== "POST") return jsonResponse({ ok: false, error: "method_not_allowed" }, 405);
+    const rl = checkRateLimit(`media:${ipHash}`, 10, 60 * 60_000);
+    if (!rl.allowed) return jsonResponse({ ok: false, error: "rate_limited", retry_after: rl.retryAfter }, 429, { "Retry-After": String(rl.retryAfter) });
+    if (!(await mediaAuthorized(request, env))) return jsonResponse({ ok: false, error: "unauthorized" }, 401);
+    const len = Number(request.headers.get("Content-Length") || "0");
+    if (!len || len > MEDIA_MAX_BYTES) return jsonResponse({ ok: false, error: "too_large_or_empty" }, 413);
+    if (!String(request.headers.get("Content-Type") || "").startsWith("video/mp4")) {
+      return jsonResponse({ ok: false, error: "mp4_only" }, 415);
+    }
+    const key = `${toBase64Url(crypto.getRandomValues(new Uint8Array(24)))}.mp4`;
+    await env.MEDIA_BUCKET.put(`ig/${key}`, request.body, {
+      httpMetadata: { contentType: "video/mp4" },
+      customMetadata: { expires: String(Math.floor(Date.now() / 1000) + MEDIA_TTL_S) },
+    });
+    return jsonResponse({ ok: true, key, url: `${url.origin}/media/${key}`, expires_in: MEDIA_TTL_S });
+  }
+
+  const m = url.pathname.match(/^\/media\/([A-Za-z0-9_-]{32}\.mp4)$/);
+  if (!m) return jsonResponse({ ok: false, error: "not_found" }, 404);
+  const objKey = `ig/${m[1]}`;
+
+  if (method === "DELETE") {
+    if (!(await mediaAuthorized(request, env))) return jsonResponse({ ok: false, error: "unauthorized" }, 401);
+    await env.MEDIA_BUCKET.delete(objKey);
+    return jsonResponse({ ok: true });
+  }
+  if (method !== "GET" && method !== "HEAD") return jsonResponse({ ok: false, error: "method_not_allowed" }, 405);
+  const obj = await env.MEDIA_BUCKET.get(objKey);
+  if (!obj) return jsonResponse({ ok: false, error: "not_found" }, 404);
+  if (Number((obj.customMetadata || {}).expires || 0) < Date.now() / 1000) {
+    await env.MEDIA_BUCKET.delete(objKey);
+    return jsonResponse({ ok: false, error: "expired" }, 410);
+  }
+  return new Response(method === "HEAD" ? null : obj.body, {
+    headers: baseSecurityHeaders({
+      "Content-Type": "video/mp4",
+      "Content-Length": String(obj.size),
+      "Cache-Control": "private, no-store",
+    }),
+  });
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -589,6 +652,11 @@ export default {
       return handleSupport(request, env, url, method, ipHash);
     }
 
+    // Dépôt temporaire de vidéos (Instagram via lien public)
+    if (url.pathname.startsWith("/media/")) {
+      return handleMedia(request, env, url, method, ipHash);
+    }
+
     // Relais OAuth réservé aux abonnés (si REQUIRE_LICENSE = "yes")
     const gate = await licenseGate(request, env, url, method);
     if (gate) return gate;
@@ -621,6 +689,7 @@ export default {
           tiktok: Boolean(env.TT_CLIENT_KEY && env.TT_CLIENT_SECRET),
           meta: Boolean(env.META_APP_ID && env.META_APP_SECRET),
           ig: Boolean(env.META_APP_ID && env.META_APP_SECRET && env.META_IG_CONFIG_ID),
+          media: Boolean(env.MEDIA_BUCKET && (env.REQUIRE_LICENSE === "yes" || env.MEDIA_UPLOAD_TOKEN)),
         },
       });
     }

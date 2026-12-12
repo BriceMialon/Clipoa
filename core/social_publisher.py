@@ -145,6 +145,9 @@ def _parse_scheduled_datetime(raw: str) -> Optional[datetime]:
     return dt
 
 
+RELAY_MEDIA_MAX_BYTES = 95 * 1024 * 1024  # limite de corps de requête Cloudflare (100 Mo, offre gratuite)
+
+
 def _license_param(name: str) -> Dict[str, str]:
     """Jeton de licence à joindre aux appels du relais OAuth (réservé aux abonnés en version publique)."""
     try:
@@ -1936,10 +1939,88 @@ class FreeSocialPublisher:
         or via public_video_url if explicitly supplied.
         """
         ig_user_id = cfg.get("ig_user_id")
-        token = cfg.get("access_token", "")
-        api = f"https://graph.facebook.com/{GRAPH_VERSION}"
         if not ig_user_id:
             return {"ok": False, "message": "IG User ID manquant — reconnecte Instagram via OAuth."}
+
+        # Meta abandonne l'envoi direct (rupload) au bout de ~35 s de traitement : les Reels
+        # d'environ 60 s échouent (ProcessingFailedError). Si le relais propose un dépôt
+        # temporaire (R2), on donne à Meta un lien public qu'il télécharge et traite à son rythme.
+        relay_media = None
+        if video_path and os.path.exists(video_path) and not public_video_url:
+            relay_media = cls._relay_media_upload(video_path)
+            if relay_media:
+                public_video_url = relay_media["url"]
+        try:
+            return cls._publish_instagram_inner(cfg, video_path, public_video_url, caption)
+        finally:
+            if relay_media:
+                cls._relay_media_delete(relay_media)
+
+    @classmethod
+    def _relay_media_auth(cls) -> Dict[str, str]:
+        headers = {}
+        lic = _license_param("X-Clipoa-License")
+        headers.update(lic)
+        relay_cfg = cls.load_oauth_apps().get("relay", {})
+        media_token = (os.getenv("CLIPOA_MEDIA_TOKEN") or relay_cfg.get("media_token") or "").strip()
+        if media_token:
+            headers["X-Clipoa-Media-Token"] = media_token
+        return headers
+
+    @classmethod
+    def _relay_media_upload(cls, video_path: str) -> Optional[Dict[str, str]]:
+        """Dépose la vidéo sur le relais (R2, lien temporaire). None si indisponible : repli rupload."""
+        relay_cfg = cls.load_oauth_apps().get("relay", {})
+        relay_url = (relay_cfg.get("url") or "").strip().rstrip("/")
+        if not relay_url or not relay_cfg.get("enabled", True):
+            return None
+        if not cls._probe_relay_providers(relay_url).get("media"):
+            return None
+        headers = cls._relay_media_auth()
+        if not headers:
+            return None
+        try:
+            size = os.path.getsize(video_path)
+            if size > RELAY_MEDIA_MAX_BYTES:
+                return None
+            with open(video_path, "rb") as f:
+                res = requests.post(
+                    f"{relay_url}/media/upload",
+                    headers={**headers, "Content-Type": "video/mp4", "Content-Length": str(size)},
+                    data=f,
+                    timeout=300,
+                )
+            data = res.json() if res.status_code == 200 else {}
+            url = str(data.get("url") or "")
+            key = str(data.get("key") or "")
+            if not url.startswith("https://") or not key:
+                return None
+            return {"url": url, "key": key, "relay_url": relay_url}
+        except Exception:
+            return None
+
+    @classmethod
+    def _relay_media_delete(cls, media: Dict[str, str]) -> None:
+        try:
+            requests.delete(
+                f"{media['relay_url']}/media/{media['key']}",
+                headers=cls._relay_media_auth(),
+                timeout=15,
+            )
+        except Exception:
+            pass  # le fichier expire de toute façon (règle de cycle de vie R2)
+
+    @classmethod
+    def _publish_instagram_inner(
+        cls,
+        cfg: Dict[str, Any],
+        video_path: str = "",
+        public_video_url: str = "",
+        caption: str = "",
+    ) -> Dict[str, Any]:
+        ig_user_id = cfg.get("ig_user_id")
+        token = cfg.get("access_token", "")
+        api = f"https://graph.facebook.com/{GRAPH_VERSION}"
 
         creation_id = ""
         if video_path and os.path.exists(video_path) and not public_video_url:
@@ -1995,9 +2076,9 @@ class FreeSocialPublisher:
         else:
             return {"ok": False, "message": "Fichier vidéo introuvable pour Instagram Reels."}
 
-        # Poll container processing status (up to ~96s)
+        # Poll container processing status (~96 s for an upload, up to 10 min when Meta downloads a URL)
         finished = False
-        for _ in range(24):
+        for _ in range(150 if public_video_url else 24):
             time.sleep(4)
             try:
                 st = requests.get(
