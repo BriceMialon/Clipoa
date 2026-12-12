@@ -1450,7 +1450,7 @@
                 <button type="button" class="btn btn-ghost btn-sm" onclick="saveRelayConfig()">Enregistrer Relais</button>
               </div>
               <div style="font-size:12px; color:var(--muted); margin-top:4px;">
-                Callbacks HTTPS : <code>{{ oauth_apps.relay.url }}/oauth/{youtube|tiktok|meta}/callback</code>
+                Callbacks HTTPS : <code>{{ oauth_apps.relay.url }}/oauth/{youtube|tiktok|meta|ig}/callback</code>
               </div>
             </div>
             <div class="field">
@@ -1464,6 +1464,14 @@
               <input type="text" id="oa-tt-id" class="input-sm" value="{{ oauth_apps.tiktok.client_id }}" placeholder="TikTok Client Key">
               <input type="password" id="oa-tt-sec" class="input-sm" placeholder="TikTok Client Secret">
               <button type="button" class="btn btn-ghost btn-sm" onclick="saveOAuthApp('tiktok', val('oa-tt-id'), val('oa-tt-sec'))">Enregistrer TikTok</button>
+            </div>
+            <div class="field" style="grid-column:1/-1;">
+              <label>Connexion Instagram directe, sans Page Facebook (<code>{{ oauth_apps.relay.url }}/oauth/ig/callback</code>)</label>
+              <div class="grid-2" style="gap:8px;">
+                <input type="text" id="oa-ig-id" class="input-sm" value="{{ oauth_apps.ig.client_id }}" placeholder="Instagram App ID">
+                <input type="password" id="oa-ig-sec" class="input-sm" placeholder="Instagram App Secret">
+              </div>
+              <button type="button" class="btn btn-ghost btn-sm" style="margin-top:6px;" onclick="saveOAuthApp('ig', val('oa-ig-id'), val('oa-ig-sec'))">Enregistrer Instagram</button>
             </div>
             <div class="field" style="grid-column:1/-1;">
               <label>Meta Instagram + Facebook (<code>http://localhost:8080/oauth/meta/callback</code>)</label>

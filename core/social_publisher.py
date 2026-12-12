@@ -26,6 +26,11 @@ DEFAULT_OAUTH_RELAY_URL = os.getenv(
 ).strip().rstrip("/")
 
 GRAPH_VERSION = "v21.0"
+# Fournisseurs OAuth : « ig » = API Instagram avec connexion Instagram (Business Login for Instagram),
+# sans Page Facebook ni portefeuille business côté client (compte Instagram Pro suffit).
+OAUTH_PROVIDERS = ("youtube", "tiktok", "meta", "ig")
+IG_LOGIN_SCOPES = "instagram_business_basic,instagram_business_content_publish"
+IG_GRAPH = f"https://graph.instagram.com/{GRAPH_VERSION}"
 
 _LOCK = threading.Lock()
 _STATE_LOCK = threading.Lock()
@@ -64,6 +69,8 @@ PLATFORMS = {
             "page_id",
             "page_name",
             "via_relay",
+            "auth_api",
+            "expires_at",
         ],
         "help": "Instagram Graph API (Upload binaire direct Reels — Compte Pro/Créateur).",
     },
@@ -344,10 +351,19 @@ class FreeSocialPublisher:
             return None
         return entry
 
-    @staticmethod
-    def resolve_provider_and_target(platform_or_provider: str) -> Tuple[str, str]:
+    @classmethod
+    def resolve_provider_and_target(cls, platform_or_provider: str) -> Tuple[str, str]:
         key = (platform_or_provider or "").strip().lower()
+        if key == "ig":
+            return "ig", "instagram"
         if key == "instagram":
+            # Connexion Instagram directe (sans Page Facebook) dès qu'elle est disponible,
+            # sinon ancienne voie par Facebook Login (Page + compte Instagram lié).
+            try:
+                if cls._provider_mode("ig") != "unconfigured":
+                    return "ig", "instagram"
+            except Exception:
+                pass
             return "meta", "instagram"
         if key == "facebook":
             return "meta", "facebook"
@@ -593,6 +609,7 @@ class FreeSocialPublisher:
                 "youtube": {},
                 "tiktok": {},
                 "meta": {},
+                "ig": {},
                 "relay": {
                     "url": DEFAULT_OAUTH_RELAY_URL,
                     "enabled": True,
@@ -604,7 +621,7 @@ class FreeSocialPublisher:
             try:
                 with open(OAUTH_APPS_FILE, "r", encoding="utf-8") as f:
                     data = decrypt_sensitive_fields(json.load(f))
-                for k in ("youtube", "tiktok", "meta"):
+                for k in OAUTH_PROVIDERS:
                     data.setdefault(k, {})
                 relay_cfg = data.get("relay") if isinstance(data.get("relay"), dict) else {}
                 data["relay"] = {
@@ -683,7 +700,7 @@ class FreeSocialPublisher:
         relay_cfg = raw.get("relay", {})
         relay_url = relay_cfg.get("url", DEFAULT_OAUTH_RELAY_URL)
         out: Dict[str, Any] = {}
-        for k in ("youtube", "tiktok", "meta"):
+        for k in OAUTH_PROVIDERS:
             mode = cls._provider_mode(k, raw)
             out[k] = {
                 "configured": mode in ("local", "relay"),
@@ -700,7 +717,7 @@ class FreeSocialPublisher:
 
     @classmethod
     def save_oauth_app(cls, provider: str, client_id: str, client_secret: str) -> Dict[str, Any]:
-        if provider not in ("youtube", "tiktok", "meta"):
+        if provider not in OAUTH_PROVIDERS:
             raise ValueError("Provider OAuth invalide")
         cid = client_id.strip()
         csec = client_secret.strip()
@@ -738,7 +755,7 @@ class FreeSocialPublisher:
         cfg = apps.get(provider, {})
         cid = cfg.get("client_id", "")
         if not cid or mode == "unconfigured":
-            label_map = {"youtube": "YouTube", "tiktok": "TikTok", "meta": "Meta (Instagram / Facebook)"}
+            label_map = {"youtube": "YouTube", "tiktok": "TikTok", "meta": "Meta (Instagram / Facebook)", "ig": "Instagram"}
             raise ValueError(
                 f"Identifiants OAuth {label_map.get(provider, provider)} non configurés."
             )
@@ -776,6 +793,16 @@ class FreeSocialPublisher:
                 "state": nonce,
             }
             return f"https://www.facebook.com/{GRAPH_VERSION}/dialog/oauth?" + urlencode(params)
+
+        if provider == "ig":
+            params = {
+                "client_id": cid,
+                "redirect_uri": redirect_uri,
+                "response_type": "code",
+                "scope": IG_LOGIN_SCOPES,
+                "state": nonce,
+            }
+            return "https://www.instagram.com/oauth/authorize?" + urlencode(params)
 
         raise ValueError("Provider OAuth inconnu")
 
@@ -1026,7 +1053,101 @@ class FreeSocialPublisher:
                 via_relay=False,
             )
 
+        if provider == "ig":
+            r = requests.post(
+                "https://api.instagram.com/oauth/access_token",
+                data={
+                    "client_id": cid,
+                    "client_secret": csec,
+                    "grant_type": "authorization_code",
+                    "redirect_uri": redirect_uri,
+                    "code": code.split("#")[0],
+                },
+                timeout=20,
+            )
+            if r.status_code != 200:
+                raise RuntimeError(f"Erreur token Instagram : {r.text[:250]}")
+            body = r.json()
+            if isinstance(body.get("data"), list) and body["data"]:
+                body = body["data"][0]
+            short_token = body.get("access_token", "")
+            if not short_token:
+                raise RuntimeError("Token Instagram manquant")
+            token, expires_in = short_token, 3600
+            try:
+                ll = requests.get(
+                    "https://graph.instagram.com/access_token",
+                    params={"grant_type": "ig_exchange_token", "client_secret": csec, "access_token": short_token},
+                    timeout=15,
+                )
+                if ll.status_code == 200 and ll.json().get("access_token"):
+                    token = ll.json()["access_token"]
+                    expires_in = int(ll.json().get("expires_in") or 5184000)
+            except Exception:
+                pass
+            return cls._save_ig_login_account(token, expires_in, via_relay=False)
+
         raise ValueError("Provider inconnu")
+
+    @classmethod
+    def _save_ig_login_account(
+        cls, token: str, expires_in: int, via_relay: bool, ig_user_id: str = "", username: str = ""
+    ) -> Dict[str, Any]:
+        """Enregistre un compte Instagram connecté par la connexion Instagram (graph.instagram.com)."""
+        if not ig_user_id or not username:
+            me = requests.get(
+                f"{IG_GRAPH}/me",
+                params={"fields": "user_id,username,account_type", "access_token": token},
+                timeout=15,
+            )
+            if me.status_code != 200:
+                raise RuntimeError(f"Profil Instagram illisible : {me.text[:200]}")
+            info = me.json()
+            ig_user_id = str(info.get("user_id") or info.get("id") or ig_user_id)
+            username = info.get("username") or username or "instagram"
+        if not ig_user_id:
+            raise RuntimeError("ID du compte Instagram introuvable — vérifie que c'est un compte Pro (Créateur ou Entreprise).")
+        cls.save_account("instagram", {
+            "access_token": token,
+            "ig_user_id": ig_user_id,
+            "username": f"@{username.lstrip('@')}",
+            "auth_api": "instagram_login",
+            "expires_at": int(time.time()) + int(expires_in or 3600),
+            "via_relay": via_relay,
+        })
+        return {"ok": True, "connected_platforms": ["instagram"]}
+
+    @classmethod
+    def _refresh_ig_login_token(cls, cfg: Dict[str, Any]) -> Dict[str, Any]:
+        """Prolonge de 60 jours un jeton de connexion Instagram qui expire dans moins de 10 jours.
+        Pas besoin du secret de l'app : marche aussi pour les comptes connectés par le relais."""
+        if cfg.get("auth_api") != "instagram_login":
+            return cfg
+        exp = int(cfg.get("expires_at") or 0)
+        if not exp or exp - time.time() > 10 * 86400:
+            return cfg
+        try:
+            r = requests.get(
+                "https://graph.instagram.com/refresh_access_token",
+                params={"grant_type": "ig_refresh_token", "access_token": cfg.get("access_token", "")},
+                timeout=15,
+            )
+            if r.status_code == 200 and r.json().get("access_token"):
+                new_cfg = dict(cfg)
+                new_cfg["access_token"] = r.json()["access_token"]
+                new_cfg["expires_at"] = int(time.time()) + int(r.json().get("expires_in") or 5184000)
+                try:
+                    cls.save_account(
+                        "instagram",
+                        {"access_token": new_cfg["access_token"], "expires_at": new_cfg["expires_at"]},
+                        account_key=_account_key("instagram", cfg),
+                    )
+                except Exception:
+                    pass
+                return new_cfg
+        except Exception:
+            pass
+        return cfg
 
     @classmethod
     def handle_relay_done(cls, provider: str, payload: Dict[str, Any], target: str = "") -> Dict[str, Any]:
@@ -1075,6 +1196,15 @@ class FreeSocialPublisher:
                 "via_relay": True,
             })
             return {"ok": True, "connected_platforms": ["tiktok"]}
+
+        if provider == "ig":
+            return cls._save_ig_login_account(
+                token,
+                int(payload.get("expires_in") or 5184000),
+                via_relay=True,
+                ig_user_id=str(payload.get("ig_user_id") or "").strip(),
+                username=str(payload.get("username") or "").strip(),
+            )
 
         if provider == "meta":
             pages: List[Dict[str, Any]] = []
@@ -1849,8 +1979,11 @@ class FreeSocialPublisher:
         (rupload.facebook.com/ig-api-upload — ZERO ngrok or external S3 URL required!),
         or via public_video_url if explicitly supplied.
         """
+        cfg = cls._refresh_ig_login_token(cfg)
         ig_user_id = cfg.get("ig_user_id")
         token = cfg.get("access_token", "")
+        # Compte connecté par la connexion Instagram : API graph.instagram.com, sinon graph.facebook.com
+        api = IG_GRAPH if cfg.get("auth_api") == "instagram_login" else f"https://graph.facebook.com/{GRAPH_VERSION}"
         if not ig_user_id:
             return {"ok": False, "message": "IG User ID manquant — reconnecte Instagram via OAuth."}
 
@@ -1858,7 +1991,7 @@ class FreeSocialPublisher:
         if video_path and os.path.exists(video_path) and not public_video_url:
             file_size = os.path.getsize(video_path)
             init_res = requests.post(
-                f"https://graph.facebook.com/{GRAPH_VERSION}/{ig_user_id}/media",
+                f"{api}/{ig_user_id}/media",
                 data={
                     "media_type": "REELS",
                     "upload_type": "resumable",
@@ -1892,7 +2025,7 @@ class FreeSocialPublisher:
                 return {"ok": False, "message": f"Instagram binary upload {up_res.status_code}: {up_res.text[:220]}"}
         elif public_video_url:
             create = requests.post(
-                f"https://graph.facebook.com/{GRAPH_VERSION}/{ig_user_id}/media",
+                f"{api}/{ig_user_id}/media",
                 data={
                     "media_type": "REELS",
                     "video_url": public_video_url,
@@ -1914,7 +2047,7 @@ class FreeSocialPublisher:
             time.sleep(4)
             try:
                 st = requests.get(
-                    f"https://graph.facebook.com/{GRAPH_VERSION}/{creation_id}",
+                    f"{api}/{creation_id}",
                     params={"fields": "status_code,status", "access_token": token},
                     timeout=12,
                 )
@@ -1934,7 +2067,7 @@ class FreeSocialPublisher:
             return {"ok": False, "message": "Délai dépassé pendant l'encodage Instagram Reels (réessaie dans 1 minute)."}
 
         pub = requests.post(
-            f"https://graph.facebook.com/{GRAPH_VERSION}/{ig_user_id}/media_publish",
+            f"{api}/{ig_user_id}/media_publish",
             data={"creation_id": creation_id, "access_token": token},
             timeout=30,
         )
@@ -1944,7 +2077,7 @@ class FreeSocialPublisher:
             if media_id:
                 try:
                     pm = requests.get(
-                        f"https://graph.facebook.com/{GRAPH_VERSION}/{media_id}",
+                        f"{api}/{media_id}",
                         params={"fields": "permalink", "access_token": token},
                         timeout=10,
                     )
