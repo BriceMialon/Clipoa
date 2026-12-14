@@ -69,6 +69,11 @@ DEFAULT_SETTINGS: Dict[str, Any] = {
     "voice": {
         "edge_default": DEFAULT_TTS_VOICE,
     },
+    # Sources de médias libres pour la musique, les bruitages et le B-roll automatique
+    "media_sources": {
+        "apple_loops": True,   # boucles Apple Loops installées sur le Mac (GarageBand / Logic)
+        "openverse": True,     # images et sons Openverse (licences CC0, domaine public, CC BY)
+    },
     "presets": [],
 }
 

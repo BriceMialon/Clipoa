@@ -275,6 +275,47 @@ class ShortCrewPipeline:
         nm = render_dir / "final_short_sans_musique.mp4"
         result["video_path_no_music"] = str(nm) if nm.exists() else ""
         result["production_stats"] = dict(plan.get("stats") or {}, mood=plan.get("mood"), twist_t=plan.get("twist_t"))
+        ShortCrewPipeline._store_media_credits(video_path, list(plan.get("media_credits") or []) + list(result.get("broll_credits") or []), result)
+
+    @staticmethod
+    def _store_media_credits(video_path: str, credits: List[Dict[str, Any]], result: Dict[str, Any]) -> None:
+        """Crédits des médias Openverse / Apple Loops : metadata.json, credits.txt, balise « comment » du MP4
+        et, s'il y a du CC BY, ligne de crédits ajoutée à la description de publication."""
+        from core import openverse
+        result["media_credits"] = credits
+        if not credits:
+            return
+        render_dir = Path(video_path).parent
+        full = openverse.credits_text(credits)
+        try:
+            (render_dir / "credits.txt").write_text(full or "Médias : Apple Loops / sons générés.", encoding="utf-8")
+        except OSError:
+            pass
+        needed = [c for c in credits if c.get("attribution_required")]
+        if needed:
+            short = "Crédits : " + " ; ".join(dict.fromkeys(c.get("text", "") for c in needed if c.get("text")))
+            result["media_credits_caption"] = short[:600]
+            cap = result.get("social_caption") or ""
+            if short[:40] not in cap:
+                result["social_caption"] = (cap + "\n\n" + short[:600]).strip()
+        if full and os.path.exists(video_path):
+            tmp = str(Path(video_path).with_suffix(".credits.mp4"))
+            try:
+                import subprocess
+                from config import FFMPEG_PATH
+                r = subprocess.run([FFMPEG_PATH, "-y", "-i", video_path, "-map", "0", "-c", "copy",
+                                    "-metadata", f"comment={full[:3500]}", "-movflags", "+faststart", tmp],
+                                   capture_output=True, text=True, timeout=120)
+                if r.returncode == 0 and os.path.getsize(tmp) > 1000:
+                    os.replace(tmp, video_path)
+            except Exception:
+                pass
+            finally:
+                if os.path.exists(tmp):
+                    try:
+                        os.remove(tmp)
+                    except OSError:
+                        pass
 
     @classmethod
     def clone_competitor_short(
@@ -490,6 +531,7 @@ class ShortCrewPipeline:
         progress_cb: Optional[Callable[[int, str], None]] = None,
         resume_session_id: Optional[str] = None,
         render_quality: str = "hq",
+        auto_broll: bool = False,
     ) -> Dict[str, Any]:
         """
         Creates a short directly from an idea OR a user's own script ('La Fabrique'),
@@ -589,6 +631,21 @@ class ShortCrewPipeline:
             final_audio_wav = mixres["audio"]
             blender_bg_path = ""
 
+            if not effective_bg and auto_broll and not use_blender_3d:
+                # « Vidéo B-roll » sans fichier : une image libre Openverse par plan, animée
+                try:
+                    from core import auto_broll as _ab
+                    built = _ab.build(plan, script, audio_dur_sec, Path(voice_res["audio_wav"]).parent, session_id, progress=_prog)
+                except Exception as e:
+                    print(f"⚠️ B-roll Openverse indisponible ({e}) : fond animé.")
+                    built = None
+                if built:
+                    effective_bg = built["video"]
+                    cp["auto_broll"] = built["video"]
+                    cp["broll_credits"] = built["credits"]
+                else:
+                    _prog(60, "⚠️ Pas d'images Openverse (hors ligne ?) : fond animé à la place.")
+
             if not effective_bg and use_blender_3d and (cls._can_render_3d() or cls.visual_style_for(plugin) in ("toon_svg", "geo_map")):
                 bg = cls.render_blender_story(
                     session_id=session_id, script=script, plan=plan, words=mixres.get("words"), plugin=plugin,
@@ -651,6 +708,8 @@ class ShortCrewPipeline:
             "enable_music": enable_music,
             "enable_sfx": enable_sfx,
             "blender_bg": cp.get("blender_bg", ""),
+            "auto_broll": cp.get("auto_broll", ""),
+            "broll_credits": cp.get("broll_credits", []),
             "storyboard_shots": template_shots if (isinstance(template_shots, list) and len(template_shots) >= 2) else (script.get("visual_storyboard") or []),
             "retention_boost": retention_boost,
             # voix réellement utilisée (pour relier plus tard la voix aux vues, et varier d'une vidéo à l'autre)
@@ -724,6 +783,8 @@ class ShortCrewPipeline:
         bg = data.get("background_video") or ""
         if not bg and data.get("blender_bg") and os.path.exists(data["blender_bg"]):
             bg = data["blender_bg"]
+        if not bg and data.get("auto_broll") and os.path.exists(data["auto_broll"]):
+            bg = data["auto_broll"]
         video_path = VideoComposer.compose_short(
             output_name=session_id,
             audio_path=mixres["audio"],

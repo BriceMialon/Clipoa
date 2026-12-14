@@ -1548,6 +1548,7 @@ def _launch_pipeline_job(job_id: str):
                     enable_music=bool(params.get("enable_music", True)),
                     enable_sfx=bool(params.get("enable_sfx", True)),
                     render_quality=params.get("render_quality") or "hq",
+                    auto_broll=bool(params.get("auto_broll", False)),
                     template_shots=params.get("template_shots") or None,
                     progress_cb=cb,
                     resume_session_id=sess,
@@ -2789,6 +2790,7 @@ def api_make():
         engine_model = (request.form.get("engine_model") or "").strip() or None
         engine_choice = (request.form.get("engine_choice") or "").strip().lower()
         bg_video = (request.form.get("background_video") or "").strip() or None
+        auto_broll = request.form.get("auto_broll", "false").lower() in ("1", "true", "yes", "on")
         uploaded_bg = request.files.get("bg_file")
         if uploaded_bg and uploaded_bg.filename:
             safe_bg = secure_filename(uploaded_bg.filename) or "bg.mp4"
@@ -2821,6 +2823,7 @@ def api_make():
         engine_model = (data.get("engine_model") or "").strip() or None
         engine_choice = (data.get("engine_choice") or "").strip().lower()
         bg_video = (data.get("background_video") or "").strip() or None
+        auto_broll = bool(data.get("auto_broll", False))
 
     if bg_video:
         try:
@@ -2862,6 +2865,7 @@ def api_make():
         "target_duration_sec": target_duration_sec,
         "style": style,
         "background_video": bg_video,
+        "auto_broll": bool(auto_broll and not bg_video),
         "theme": theme,
         "subtitle_style": subtitle_style,
         "voice": voice,
