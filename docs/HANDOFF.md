@@ -15,6 +15,16 @@ Modèle :
 
 ---
 
+## 2026-12-12 17:30 — Claude — Meta : connexion Instagram directe pour tous les clients
+- Branche / PR : claude/project-thread-snt2d8 (brouillon, basée sur #28)
+- Fait : app Meta « ClipRoll » créée (ID 1527700435891323, compte FB secondaire de Brice, mode dev), cas d'usage Instagram + Pages, URI relais. Meta n'offre plus « Instagram Login » aux nouvelles apps : code = fournisseur OAuth `ig` en « connexion unifiée » (Facebook Login for Business + config_id 29368481226155154, jeton system user sans expiration, `/me/assigned_instagram_accounts`) dans `core/social_publisher.py` + relais (`META_IG_CONFIG_ID`). Portefeuille business « Cliproll » créé (id 1467246845561950), vérification non lancée.
+- 12/12 18h30 : connexion réussie en local avec le compte IG dédié cliproll.app (toujours « Continuer avec Facebook », jamais Instagram : sinon session Meta Business sans rôle → « Application non active »). Publication test : rupload échoue sur les Reels ~60 s (ProcessingFailedError, Meta coupe à ~35 s) ; une vidéo courte passe l'envoi mais `media_publish` renvoie 2207085 « Fatal » = bug Meta connu sur les Reels en connexion unifiée depuis début décembre.
+- 14/12 : Reel toujours refusé (2207085, signalé sur le forum Meta). Publication d'IMAGE Instagram ajoutée (sélecteur « Format Instagram » dans Publier, `public_image_url`), utilisée pour la démo de revue Meta (vrai screencast sous-titré anglais `~/Downloads/cliproll-meta-review-demo.mp4`, post réel `https://www.instagram.com/p/Dg6QagXiE3C/`). Config de connexion réduite à `instagram_basic` + `instagram_content_publish` ; plateforme Site web (`https://cliproll.app/`) ajoutée ; icône et domaine posés. Vérif entreprise envoyée. **Revue d'app soumise (`submission_id 1529181955743171`, statut `Examen en cours`)** pour `instagram_basic`, `instagram_content_publish`, `public_profile`.
+- Ajouté : dépôt temporaire R2 via le relais (`/media/upload`, GET `/media/<clé>.mp4`, DELETE) ; ClipRoll l'utilise pour Instagram si le relais annonce `media` et qu'il a une licence (édition publique) ou `CLIPOA_MEDIA_TOKEN` / `relay.media_token` (perso), sinon repli rupload. Tests : `tests/test_instagram_relay_media.py`.
+- Pour activer R2 (Brice) : bucket R2 + binding `MEDIA_BUCKET` sur le Worker clipoa-oauth, règle de cycle de vie « supprimer après 1 jour » sur le préfixe `ig/`, secret `MEDIA_UPLOAD_TOKEN` (mode perso), puis redéploiement.
+- Prochaine étape : déploiement du relais `clipoa-oauth` (`META_IG_CONFIG_ID`), suivi de la revue d'app Meta (`1–2 semaines`) puis passage en mode Live, republier un Reel dès que Meta corrige 2207085.
+- Attention : relais `clipoa-oauth` pas encore redéployé avec `oauth_relay_worker.js` à jour.
+
 ## 2026-12-08 22:30 — Claude — Audit complet de l'app
 - Branche / PR : claude/project-thread-4d3sv0 (brouillon)
 - Fait : publication YouTube/TikTok « à reconnecter » (jeton YouTube de Brice refusé par Google depuis le 29/11), accueil 0,7 s → 0,01 s (cache ElevenLabs + version Claude), connexion Claude revérifiée toutes les 5 min, vignettes vidéo chargées à l'affichage, photo TikTok expirée renouvelée, erreur yt-dlp lisible, message « serveur de licence injoignable », test bout en bout des mises à jour. 351 tests OK.

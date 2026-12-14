@@ -21,6 +21,8 @@
  *   - YT_CLIENT_ID, YT_CLIENT_SECRET
  *   - TT_CLIENT_KEY, TT_CLIENT_SECRET
  *   - META_APP_ID, META_APP_SECRET
+ *   - META_IG_CONFIG_ID (ID de configuration « API setup with Unified login » : Instagram sans Page Facebook,
+ *     même app que META_APP_ID / META_APP_SECRET)
  *   - Recommandé : STATE_SECRET (chaîne aléatoire 32+ caractères pour signer le state OAuth)
  *   - Optionnel : ALLOWED_RETURN_ORIGIN (ex: "https://app.clipoa.com")
  */
@@ -33,9 +35,10 @@ const UPSTREAM_TIMEOUT_MS = 10_000; // 10 s
 // ---------- In-Isolate Bounded Sliding-Window Rate Limiter (Zero Raw IP Storage) ----------
 const _rateBuckets = new Map();
 const MAX_RATE_BUCKETS = 2000;
-const _ISOLATE_IP_SALT = crypto.randomUUID();
+let _ISOLATE_IP_SALT = "";
 
 async function hashClientIp(request) {
+  if (!_ISOLATE_IP_SALT) _ISOLATE_IP_SALT = crypto.randomUUID();
   const rawIp =
     request.headers.get("CF-Connecting-IP") ||
     (request.headers.get("X-Forwarded-For") || "").split(",")[0].trim() ||
@@ -117,7 +120,7 @@ function isAllowedReturnTo(rawUrl, allowedOriginEnv, expectedProvider = "") {
     if (u.pathname.includes("..") || u.pathname.includes("//")) return false;
     const validPath = expectedProvider
       ? u.pathname === `/oauth/${expectedProvider}/relay-done`
-      : /^\/oauth\/(youtube|tiktok|meta)\/relay-done$/.test(u.pathname);
+      : /^\/oauth\/(youtube|tiktok|meta|ig)\/relay-done$/.test(u.pathname);
     if (!validPath) return false;
     if (
       u.protocol === "http:" &&
@@ -365,7 +368,7 @@ async function licenseOk(env, token) {
 async function licenseGate(request, env, url, method) {
   if (env.REQUIRE_LICENSE !== "yes") return null;
   let token = "";
-  if (/^\/oauth\/(youtube|tiktok|meta)\/start$/.test(url.pathname)) token = url.searchParams.get("lic") || "";
+  if (/^\/oauth\/(youtube|tiktok|meta|ig)\/start$/.test(url.pathname)) token = url.searchParams.get("lic") || "";
   else if (/^\/oauth\/(youtube|tiktok)\/refresh$/.test(url.pathname) && method === "POST") {
     try { token = ((await request.clone().json()) || {}).license || ""; } catch (e) { token = ""; }
   } else return null;
@@ -545,6 +548,69 @@ async function handleSupport(request, env, url, method, ipHash) {
   return jsonResponse({ ok: false, error: "not_found" }, 404);
 }
 
+// ---------- Dépôt temporaire de vidéos pour Instagram (route /media/*) ----------
+// Meta abandonne l'envoi direct (rupload) après ~35 s de traitement : les Reels d'environ 60 s échouent.
+// On dépose donc la vidéo dans R2 et on donne à Meta un lien public non devinable qu'il télécharge.
+// Binding requis : MEDIA_BUCKET (R2). Accès : licence ClipRoll valide (X-Clipoa-License) si REQUIRE_LICENSE = "yes",
+// sinon secret MEDIA_UPLOAD_TOKEN (X-Clipoa-Media-Token). Ajouter une règle de cycle de vie R2 (suppression après 1 jour).
+const MEDIA_MAX_BYTES = 95 * 1024 * 1024;
+const MEDIA_TTL_S = 2 * 3600;
+
+async function mediaAuthorized(request, env) {
+  if (env.REQUIRE_LICENSE === "yes") {
+    return licenseOk(env, request.headers.get("X-Clipoa-License") || "");
+  }
+  const expected = String(env.MEDIA_UPLOAD_TOKEN || "");
+  if (!expected) return false;
+  return timingSafeEqualStr(request.headers.get("X-Clipoa-Media-Token") || "", expected);
+}
+
+async function handleMedia(request, env, url, method, ipHash) {
+  if (!env.MEDIA_BUCKET) return jsonResponse({ ok: false, error: "media_disabled" }, 503);
+
+  if (url.pathname === "/media/upload") {
+    if (method !== "POST") return jsonResponse({ ok: false, error: "method_not_allowed" }, 405);
+    const rl = checkRateLimit(`media:${ipHash}`, 10, 60 * 60_000);
+    if (!rl.allowed) return jsonResponse({ ok: false, error: "rate_limited", retry_after: rl.retryAfter }, 429, { "Retry-After": String(rl.retryAfter) });
+    if (!(await mediaAuthorized(request, env))) return jsonResponse({ ok: false, error: "unauthorized" }, 401);
+    const len = Number(request.headers.get("Content-Length") || "0");
+    if (!len || len > MEDIA_MAX_BYTES) return jsonResponse({ ok: false, error: "too_large_or_empty" }, 413);
+    if (!String(request.headers.get("Content-Type") || "").startsWith("video/mp4")) {
+      return jsonResponse({ ok: false, error: "mp4_only" }, 415);
+    }
+    const key = `${toBase64Url(crypto.getRandomValues(new Uint8Array(24)))}.mp4`;
+    await env.MEDIA_BUCKET.put(`ig/${key}`, request.body, {
+      httpMetadata: { contentType: "video/mp4" },
+      customMetadata: { expires: String(Math.floor(Date.now() / 1000) + MEDIA_TTL_S) },
+    });
+    return jsonResponse({ ok: true, key, url: `${url.origin}/media/${key}`, expires_in: MEDIA_TTL_S });
+  }
+
+  const m = url.pathname.match(/^\/media\/([A-Za-z0-9_-]{32}\.mp4)$/);
+  if (!m) return jsonResponse({ ok: false, error: "not_found" }, 404);
+  const objKey = `ig/${m[1]}`;
+
+  if (method === "DELETE") {
+    if (!(await mediaAuthorized(request, env))) return jsonResponse({ ok: false, error: "unauthorized" }, 401);
+    await env.MEDIA_BUCKET.delete(objKey);
+    return jsonResponse({ ok: true });
+  }
+  if (method !== "GET" && method !== "HEAD") return jsonResponse({ ok: false, error: "method_not_allowed" }, 405);
+  const obj = await env.MEDIA_BUCKET.get(objKey);
+  if (!obj) return jsonResponse({ ok: false, error: "not_found" }, 404);
+  if (Number((obj.customMetadata || {}).expires || 0) < Date.now() / 1000) {
+    await env.MEDIA_BUCKET.delete(objKey);
+    return jsonResponse({ ok: false, error: "expired" }, 410);
+  }
+  return new Response(method === "HEAD" ? null : obj.body, {
+    headers: baseSecurityHeaders({
+      "Content-Type": "video/mp4",
+      "Content-Length": String(obj.size),
+      "Cache-Control": "private, no-store",
+    }),
+  });
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -587,6 +653,11 @@ export default {
       return handleSupport(request, env, url, method, ipHash);
     }
 
+    // Dépôt temporaire de vidéos (Instagram via lien public)
+    if (url.pathname.startsWith("/media/")) {
+      return handleMedia(request, env, url, method, ipHash);
+    }
+
     // Relais OAuth réservé aux abonnés (si REQUIRE_LICENSE = "yes")
     const gate = await licenseGate(request, env, url, method);
     if (gate) return gate;
@@ -612,11 +683,14 @@ export default {
           youtube: `${origin}/oauth/youtube/callback`,
           tiktok: `${origin}/oauth/tiktok/callback`,
           meta: `${origin}/oauth/meta/callback`,
+          ig: `${origin}/oauth/ig/callback`,
         },
         providers: {
           youtube: Boolean(env.YT_CLIENT_ID && env.YT_CLIENT_SECRET),
           tiktok: Boolean(env.TT_CLIENT_KEY && env.TT_CLIENT_SECRET),
           meta: Boolean(env.META_APP_ID && env.META_APP_SECRET),
+          ig: Boolean(env.META_APP_ID && env.META_APP_SECRET && env.META_IG_CONFIG_ID),
+          media: Boolean(env.MEDIA_BUCKET && (env.REQUIRE_LICENSE === "yes" || env.MEDIA_UPLOAD_TOKEN)),
         },
       });
     }
@@ -697,7 +771,7 @@ export default {
     }
 
     // 3. OAuth Start Redirect
-    const startMatch = url.pathname.match(/^\/oauth\/(youtube|tiktok|meta)\/start$/);
+    const startMatch = url.pathname.match(/^\/oauth\/(youtube|tiktok|meta|ig)\/start$/);
     if (startMatch) {
       if (method !== "GET") return jsonResponse({ ok: false, error: "method_not_allowed" }, 405);
       const provider = startMatch[1];
@@ -757,10 +831,26 @@ export default {
         });
         return Response.redirect(`https://www.facebook.com/${GRAPH_VERSION}/dialog/oauth?${p.toString()}`, 302);
       }
+
+      if (provider === "ig") {
+        if (!env.META_APP_ID || !env.META_APP_SECRET || !env.META_IG_CONFIG_ID) {
+          return buildAutoPostPage(returnTo, { error: "relais_instagram_non_configure", nonce, target });
+        }
+        const p = new URLSearchParams({
+          client_id: env.META_APP_ID,
+          config_id: env.META_IG_CONFIG_ID,
+          redirect_uri: redirectUri,
+          response_type: "code",
+          override_default_response_type: "true",
+          prompt: "login",
+          state,
+        });
+        return Response.redirect(`https://www.facebook.com/${GRAPH_VERSION}/dialog/oauth?${p.toString()}`, 302);
+      }
     }
 
     // 4. OAuth Callback Exchange
-    const cbMatch = url.pathname.match(/^\/oauth\/(youtube|tiktok|meta)\/callback$/);
+    const cbMatch = url.pathname.match(/^\/oauth\/(youtube|tiktok|meta|ig)\/callback$/);
     if (cbMatch) {
       if (method !== "GET") return jsonResponse({ ok: false, error: "method_not_allowed" }, 405);
       const provider = cbMatch[1];
@@ -936,6 +1026,47 @@ export default {
           return buildAutoPostPage(returnTo, {
             access_token: userToken,
             pages_json: JSON.stringify(pages),
+            nonce,
+            target,
+          });
+        }
+
+        if (provider === "ig") {
+          const tokUrl =
+            `https://graph.facebook.com/${GRAPH_VERSION}/oauth/access_token?` +
+            new URLSearchParams({
+              client_id: env.META_APP_ID,
+              client_secret: env.META_APP_SECRET,
+              redirect_uri: redirectUri,
+              code,
+            }).toString();
+          const tokRes = await fetchWithTimeout(tokUrl);
+          const tok = await tokRes.json();
+          if (!tokRes.ok || !tok.access_token) {
+            return buildAutoPostPage(returnTo, {
+              error: tok.error?.message || "token_instagram_refuse",
+              nonce,
+              target,
+            });
+          }
+          let igUserId = "";
+          let username = "";
+          try {
+            const accRes = await fetchWithTimeout(
+              `https://graph.facebook.com/${GRAPH_VERSION}/me/assigned_instagram_accounts?` +
+                new URLSearchParams({ fields: "id,username", access_token: tok.access_token }).toString()
+            );
+            const acc = await accRes.json();
+            if (accRes.ok && Array.isArray(acc.data) && acc.data[0]) {
+              igUserId = String(acc.data[0].id || "");
+              username = String(acc.data[0].username || "");
+            }
+          } catch {}
+          console.log(JSON.stringify({ event: "oauth_callback_ok", provider: "ig" }));
+          return buildAutoPostPage(returnTo, {
+            access_token: tok.access_token,
+            ig_user_id: igUserId,
+            username,
             nonce,
             target,
           });

@@ -972,6 +972,17 @@
                   {% endfor %}
                 </div>
               </div>
+              <div class="field" id="pub-ig-panel" style="display:none; border:1px solid var(--line, rgba(0,0,0,.12)); border-radius:14px; padding:12px;">
+                <label for="ig-media-format">Format Instagram</label>
+                <select id="ig-media-format" class="input-sm" onchange="syncInstagramPanel()">
+                  <option value="reel">Reel (vidéo 9:16)</option>
+                  <option value="image">Image (publication photo)</option>
+                </select>
+                <div id="ig-image-wrap" style="display:none; margin-top:8px;">
+                  <label for="ig-image-url">Image à publier (URL HTTPS)</label>
+                  <input type="url" id="ig-image-url" class="input-sm" value="https://cliproll.app/media/og-cliproll.jpg" placeholder="https://...">
+                </div>
+              </div>
               <!-- Panneau TikTok : choix exigés par les règles Content Posting API (Direct Post) -->
               <div class="field" id="pub-tiktok-panel" style="display:none; border:1px solid var(--line, rgba(0,0,0,.12)); border-radius:14px; padding:12px;">
                 <div style="display:flex; align-items:center; gap:10px; margin-bottom:10px;">
@@ -1450,7 +1461,7 @@
                 <button type="button" class="btn btn-ghost btn-sm" onclick="saveRelayConfig()">Enregistrer Relais</button>
               </div>
               <div style="font-size:12px; color:var(--muted); margin-top:4px;">
-                Callbacks HTTPS : <code>{{ oauth_apps.relay.url }}/oauth/{youtube|tiktok|meta}/callback</code>
+                Callbacks HTTPS : <code>{{ oauth_apps.relay.url }}/oauth/{youtube|tiktok|meta|ig}/callback</code>
               </div>
             </div>
             <div class="field">
@@ -1464,6 +1475,16 @@
               <input type="text" id="oa-tt-id" class="input-sm" value="{{ oauth_apps.tiktok.client_id }}" placeholder="TikTok Client Key">
               <input type="password" id="oa-tt-sec" class="input-sm" placeholder="TikTok Client Secret">
               <button type="button" class="btn btn-ghost btn-sm" onclick="saveOAuthApp('tiktok', val('oa-tt-id'), val('oa-tt-sec'))">Enregistrer TikTok</button>
+            </div>
+            <div class="field" style="grid-column:1/-1;">
+              <label>Instagram sans Page Facebook — connexion unifiée (<code>{{ oauth_apps.relay.url }}/oauth/ig/callback</code>)</label>
+              <div class="grid-2" style="gap:8px;">
+                <input type="text" id="oa-ig-cfg" class="input-sm" value="{{ oauth_apps.ig.config_id }}" placeholder="ID de configuration (Meta → API Instagram → Unified login)">
+                <input type="password" id="oa-ig-sec" class="input-sm" placeholder="Clé secrète Meta (vide = celle de Meta ci-dessous)">
+              </div>
+              <button type="button" class="btn btn-ghost btn-sm" style="margin-top:6px;" onclick="saveOAuthApp('ig', val('oa-meta-id'), val('oa-ig-sec'), val('oa-ig-cfg'))">Enregistrer Instagram</button>
+            </div>
+              <button type="button" class="btn btn-ghost btn-sm" style="margin-top:6px;" onclick="saveOAuthApp('ig', val('oa-ig-id'), val('oa-ig-sec'))">Enregistrer Instagram</button>
             </div>
             <div class="field" style="grid-column:1/-1;">
               <label>Meta Instagram + Facebook (<code>http://localhost:8080/oauth/meta/callback</code>)</label>
@@ -4758,6 +4779,7 @@
       if (el.dataset.connected === '1') {
         el.classList.toggle('selected');
         refreshTikTokPanel();
+        syncInstagramPanel();
         return;
       }
       connectSocialOAuth(el.dataset.plat, 'auto', el.dataset.ready === '1');
@@ -5103,8 +5125,21 @@
         consent: true,
       };
     }
+    function instagramSelected() {
+      return !!document.querySelector('#pub-platforms .plat-pill.selected[data-plat="instagram"]');
+    }
+    function syncInstagramPanel() {
+      const panel = document.getElementById('pub-ig-panel');
+      if (!panel) return;
+      if (!instagramSelected()) { panel.style.display = 'none'; return; }
+      panel.style.display = '';
+      const isImg = val('ig-media-format') === 'image';
+      const wrap = document.getElementById('ig-image-wrap');
+      if (wrap) wrap.style.display = isImg ? '' : 'none';
+    }
     document.addEventListener('DOMContentLoaded', () => {
       refreshTikTokPanel();
+      syncInstagramPanel();
       document.getElementById('pub-video')?.addEventListener('change', () => { if (tiktokSelected()) checkTikTokDuration(); });
     });
 
@@ -5128,6 +5163,7 @@
       if (btnNow) btnNow.disabled = true;
       if (btnSch) btnSch.disabled = true;
       try {
+        const igImageUrl = (platforms.includes('instagram') && val('ig-media-format') === 'image') ? val('ig-image-url') : '';
         const data = await apiJson('/api/social/publish', {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -5138,6 +5174,7 @@
             scheduled_at: now ? '' : scheduled_at,
             publish_now: now,
             async: now,
+            public_image_url: igImageUrl || undefined,
             tiktok_options: platforms.includes('tiktok') ? tiktokOptionsPayload() : undefined,
           })
         });
@@ -5246,10 +5283,10 @@
     }
 
 
-    async function saveOAuthApp(provider, client_id, client_secret) {
+    async function saveOAuthApp(provider, client_id, client_secret, config_id) {
       const data = await apiJson('/api/social/oauth-app', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ provider, client_id, client_secret })
+        body: JSON.stringify({ provider, client_id, client_secret, config_id: config_id || '' })
       });
       if (data.error) return toast(data.error);
       toast('Identifiants ' + provider.toUpperCase() + ' enregistrés !');

@@ -1645,10 +1645,11 @@ def api_social_oauth_app():
     provider = (data.get("provider") or "").strip().lower()
     cid = (data.get("client_id") or "").strip()
     csec = (data.get("client_secret") or "").strip()
-    if not cid or not csec:
+    config_id = (data.get("config_id") or "").strip()
+    if provider != "ig" and (not cid or not csec):
         return jsonify({"error": "Client ID et Client Secret requis"}), 400
     try:
-        res = FreeSocialPublisher.save_oauth_app(provider, cid, csec)
+        res = FreeSocialPublisher.save_oauth_app(provider, cid, csec, config_id)
         return jsonify({"app": res, "oauth_apps": FreeSocialPublisher.get_public_oauth_apps()})
     except Exception as e:
         return jsonify({"error": str(e)}), 400
@@ -1835,6 +1836,9 @@ def api_social_publish():
     scheduled_at = (data.get("scheduled_at") or "").strip() or None
     publish_now = bool(data.get("publish_now", not scheduled_at))
     public_video_url = (data.get("public_video_url") or "").strip() or None
+    public_image_url = (data.get("public_image_url") or "").strip() or None
+    if public_image_url and not public_image_url.startswith("https://"):
+        return jsonify({"ok": False, "error": "L'image Instagram doit être une URL https://"}), 400
     async_publish = bool(data.get("async", False))
 
     tiktok_options = data.get("tiktok_options") if isinstance(data.get("tiktok_options"), dict) else None
@@ -1878,6 +1882,7 @@ def api_social_publish():
             scheduled_at=scheduled_at,
             publish_now=publish_now,
             public_video_url=public_video_url,
+            public_image_url=public_image_url,
             async_publish=async_publish,
             tiktok_options=tiktok_options,
         )
