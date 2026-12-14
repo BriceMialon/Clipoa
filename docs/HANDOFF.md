@@ -16,7 +16,7 @@ Modèle :
 ---
 
 ## 2026-12-14 23:50 — Claude — Médias libres Openverse + Apple Loops
-- Branche / PR : claude/medias-openverse-apple-loops (brouillon)
+- Branche / PR : claude/project-thread-scbh72 (brouillon)
 - Fait : musique et bruitages depuis les Apple Loops du Mac puis Openverse (repli synthé FFmpeg), B-roll automatique en images Openverse quand « B-roll » est choisi sans MP4, crédits dans metadata.json / credits.txt / MP4 / description. Détail dans docs/HISTORIQUE.md.
 - Fichiers touchés : core/openverse.py, core/apple_loops.py, core/auto_broll.py, core/sound_designer.py, core/pipeline.py, core/settings_store.py, app.py, templates/index.html, tests/test_media_sources.py
 - Prochaine étape : essai réel sur le Mac (API Openverse non joignable depuis le bac à sable de dev, donc testée seulement avec des réponses simulées) ; vérifier que les noms de dossiers Apple Loops donnent de bons choix d'ambiance ; ajouter les 2 interrupteurs `media_sources` dans l'écran Réglages.
