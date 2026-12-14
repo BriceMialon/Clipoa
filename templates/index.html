@@ -542,8 +542,8 @@
                 </button>
 
                 <button type="button" class="pick-card" id="rend-card-broll" onclick="selectRenderType('broll')">
-                  <div class="pick-top"><span class="pick-title">Ta vidéo (B-roll)</span><span class="pick-badge">MP4</span></div>
-                  <div class="pick-sub">Ton rush en fond + captions</div>
+                  <div class="pick-top"><span class="pick-title">B-roll</span><span class="pick-badge">MP4 / images</span></div>
+                  <div class="pick-sub">Ton rush, ou des images libres plan par plan</div>
                 </button>
 
                 <button type="button" class="pick-card {{ '' if blender_available else 'locked' }}" id="rend-card-blender3d" onclick="selectRenderType('blender3d')">
@@ -555,6 +555,7 @@
               <div id="render-extra-broll" style="display:none; margin-top:8px; font-size:12px; color:var(--muted); align-items:center; gap:8px; flex-wrap:wrap;">
                 <input type="file" id="fab-bg-file" accept="video/*" style="display:none;" onchange="onFabBrollFilePicked(this)">
                 <button type="button" class="btn btn-ghost btn-xs" onclick="document.getElementById('fab-bg-file').click()">↑ Choisir un fichier MP4</button>
+                <span>ou rien : images libres Openverse (CC0, domaine public, CC BY crédité)</span>
                 <span id="broll-picked-chip" style="display:none; font-size:12px; font-weight:600; color:var(--ok); background:var(--ok-soft); padding:4px 9px; border-radius:99px;"></span>
               </div>
 
@@ -2975,9 +2976,7 @@
         } else if (key === 'broll') {
           labelName = 'Ta vidéo B-roll';
           selectRenderType('broll');
-          hintTxt = 'Ta vidéo MP4 en fond';
-          const bgInp = document.getElementById('fab-bg-file');
-          if (bgInp && (!bgInp.files || !bgInp.files.length) && btnEl) bgInp.click();
+          hintTxt = 'Ta vidéo MP4 en fond, ou sans fichier : images libres Openverse plan par plan';
         }
       }
 
@@ -4516,9 +4515,9 @@
       }
 
       let data;
-      if (selectedRenderType === 'broll') {
-        const bgFile = document.getElementById('fab-bg-file');
-        if (!bgFile?.files?.length) return toast('Choisis ta vidéo MP4 avec le bouton « ↑ Fichier B-roll ».');
+      const brollFile = document.getElementById('fab-bg-file');
+      if (selectedRenderType === 'broll' && brollFile?.files?.length) {
+        const bgFile = brollFile;
         const fd = new FormData();
         fd.append('topic', topic);
         if (custom_script) fd.append('custom_script', custom_script);
@@ -4549,6 +4548,8 @@
             engine_model: reqModel,
             voice, theme, subtitle_style: sub,
             use_blender_3d: selectedRenderType === 'blender3d',
+            // B-roll sans fichier : images libres Openverse choisies plan par plan
+            auto_broll: selectedRenderType === 'broll',
             render_quality: renderQuality,
             retention_boost,
             enable_music,

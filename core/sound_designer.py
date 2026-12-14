@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
 from config import FFMPEG_PATH
-from core import media_cache, production_method as pm
+from core import apple_loops, media_cache, openverse, production_method as pm
 from core.settings_store import load_settings
 
 logger = logging.getLogger("SoundDesigner")
@@ -115,6 +115,19 @@ SFX_LIBRARY: Dict[str, Tuple[str, str]] = {
 }
 
 
+# Recherche Openverse (catégorie « sound_effect ») pour chaque type de bruitage du plan
+OPENVERSE_SFX_QUERIES: Dict[str, str] = {
+    "whoosh": "whoosh", "hush": "whisper breath", "impact": "cinematic impact", "drop": "sub drop",
+    "coins": "coins", "ding": "ding bell", "knock": "door knock", "creak": "door creak",
+    "pop": "pop", "chime": "chime", "heartbeat": "heartbeat",
+}
+
+OPENVERSE_MUSIC_QUERIES: Dict[str, str] = {
+    "dark": "dark ambient cinematic", "tension": "suspense cinematic",
+    "upbeat": "upbeat electronic", "calm": "calm ambient piano",
+}
+
+
 class SoundDesigner:
     """
     Générateur et mixeur audio local (100% FFmpeg, 0 clé API) appliquant la méthode ClipRoll :
@@ -175,6 +188,7 @@ class SoundDesigner:
         enable_music: bool,
         enable_sfx: bool,
         custom_music_path: Optional[str] = None,
+        sfx_files: Optional[Dict[str, str]] = None,
     ) -> List[str]:
         mood = plan.get("mood") or "calm"
         dark = pm.is_dark_mood(mood)
@@ -242,16 +256,24 @@ class SoundDesigner:
         if enable_sfx:
             labels = []
             for e_i, ev in enumerate(plan.get("sfx") or []):
-                src = SFX_LIBRARY.get(str(ev.get("kind")))
-                if not src:
+                kind = str(ev.get("kind"))
+                src = SFX_LIBRARY.get(kind)
+                sample = (sfx_files or {}).get(kind)
+                if not src and not sample:
                     continue
                 at = float(ev.get("at", 0.0))
                 if at >= dur - 0.15:
                     continue
                 ms = int(round(at * 1000))
-                inputs += ["-f", "lavfi", "-i", src[0]]
+                if sample and os.path.exists(sample):
+                    # vrai bruitage (Apple Loops / Openverse) : 2,5 s max, fin en fondu
+                    inputs += ["-i", sample]
+                    head = "atrim=0:2.5,asetpts=PTS-STARTPTS,afade=t=out:st=2.0:d=0.5"
+                else:
+                    inputs += ["-f", "lavfi", "-i", src[0]]
+                    head = src[1]
                 parts.append(
-                    f"[{idx}:a]{src[1]},aformat=sample_rates=44100:channel_layouts=stereo,"
+                    f"[{idx}:a]{head},aformat=sample_rates=44100:channel_layouts=stereo,"
                     f"volume={float(ev.get('db', -14.0)):.1f}dB,adelay=delays={ms}:all=1[s{e_i}]"
                 )
                 labels.append(f"[s{e_i}]")
@@ -343,11 +365,79 @@ class SoundDesigner:
         if not plan:
             plan = cls._fallback_plan(voice_wav, spoken_script, title, shots)
 
-        custom_music = cls._try_elevenlabs_music(plan.get("mood") or "calm", dur) if enable_music else None
-        ok = cls._run(cls._build_cmd(voice_wav, output_wav, plan, dur, enable_music, enable_sfx, custom_music_path=custom_music), output_wav)
-        if not ok and custom_music:
-            # Fallback garanti vers le synthétiseur FFmpeg si le MP3 externe échoue
+        credits: List[Dict[str, Any]] = []
+        seed = f"{title}|{dur:.1f}"
+        mood = plan.get("mood") or "calm"
+        custom_music = cls._resolve_music(mood, dur, seed, credits) if enable_music else None
+        sfx_files = cls._resolve_sfx(plan, seed, credits) if enable_sfx else {}
+        ok = cls._run(cls._build_cmd(voice_wav, output_wav, plan, dur, enable_music, enable_sfx,
+                                     custom_music_path=custom_music, sfx_files=sfx_files), output_wav)
+        if not ok and (custom_music or sfx_files):
+            # Repli garanti vers le synthétiseur FFmpeg si un fichier externe pose problème
+            credits = []
             ok = cls._run(cls._build_cmd(voice_wav, output_wav, plan, dur, enable_music, enable_sfx, custom_music_path=None), output_wav)
+            sfx_files = {}
         if output_no_music_wav and enable_music:
-            cls._run(cls._build_cmd(voice_wav, output_no_music_wav, plan, dur, False, True), output_no_music_wav)
+            cls._run(cls._build_cmd(voice_wav, output_no_music_wav, plan, dur, False, True, sfx_files=sfx_files), output_no_music_wav)
+        if ok:
+            used_kinds = {str(e.get("kind")) for e in (plan.get("sfx") or [])} if enable_sfx else set()
+            plan["media_credits"] = [c for c in credits if c.get("role") != "sfx" or c.get("sfx_kind") in used_kinds]
         return output_wav if ok else voice_wav
+
+    @classmethod
+    def _resolve_music(cls, mood: str, dur: float, seed: str, credits: List[Dict[str, Any]]) -> Optional[str]:
+        """Musique : ElevenLabs Music (si activée) > Apple Loops du Mac > Openverse > None (synthé FFmpeg)."""
+        path = cls._try_elevenlabs_music(mood, dur)
+        if path:
+            credits.append({"source": "elevenlabs", "kind": "audio", "role": "music", "attribution_required": False,
+                            "text": "Musique générée par ElevenLabs Music"})
+            return path
+        try:
+            path = apple_loops.pick_music(mood, seed)
+        except Exception as e:
+            logger.info(f"Apple Loops indisponibles ({e}).")
+            path = None
+        if path:
+            credits.append(dict(apple_loops.credit_for(path), role="music"))
+            return path
+        try:
+            got = openverse.fetch_audio(OPENVERSE_MUSIC_QUERIES.get(mood, OPENVERSE_MUSIC_QUERIES["calm"]),
+                                        "music", min_seconds=20, max_seconds=600, seed=seed)
+        except Exception as e:
+            logger.info(f"Musique Openverse indisponible ({e}).")
+            got = None
+        if got:
+            credits.append(dict(got["credit"], role="music"))
+            return got["path"]
+        return None
+
+    @classmethod
+    def _resolve_sfx(cls, plan: Dict[str, Any], seed: str, credits: List[Dict[str, Any]]) -> Dict[str, str]:
+        """Vrai bruitage par type du plan : Apple Loops > Openverse ; absent = synthé FFmpeg."""
+        out: Dict[str, str] = {}
+        kinds = []
+        for ev in plan.get("sfx") or []:
+            k = str(ev.get("kind"))
+            if k and k not in kinds:
+                kinds.append(k)
+        for k in kinds:
+            path = None
+            try:
+                path = apple_loops.pick_sfx(k, seed)
+            except Exception:
+                path = None
+            if path:
+                out[k] = path
+                credits.append(dict(apple_loops.credit_for(path), role="sfx", sfx_kind=k))
+                continue
+            q = OPENVERSE_SFX_QUERIES.get(k)
+            if not q:
+                continue
+            try:
+                got = openverse.fetch_audio(q, "sound_effect", max_seconds=4.0, seed=f"{seed}|{k}")
+            except Exception:
+                got = None
+            if got:
+                out[k] = got["path"]
+                credits.append(dict(got["credit"], role="sfx", sfx_kind=k))
+        return out

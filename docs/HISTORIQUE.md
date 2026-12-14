@@ -4,6 +4,14 @@
 
 Détail des fonctions, déplacé de CLAUDE.md le 26/11/2026 pour qu'il reste court. Chercher ici (grep) avant de modifier une fonction ; ajouter les nouveautés ici, pas dans CLAUDE.md.
 
+## Médias libres : Openverse + Apple Loops (14/12/2026)
+- `core/openverse.py` : recherche images/sons sur api.openverse.org, licences CC0, PDM et CC BY uniquement (NC, ND et SA rejetées même si l'API en renvoie), cache 7 j (recherches) / 30 j (fichiers) dans `storage/media_cache`, pause de 5 min après un échec réseau (une vidéo hors ligne n'attend pas un délai par bruitage). Interrupteur `media_sources.openverse` dans les réglages.
+- `core/apple_loops.py` : index des boucles GarageBand/Logic (`/Library/Audio/Apple Loops`, `~/Library/Audio/Apple Loops`, + `CLIPOA_APPLE_LOOPS_DIRS`) dans `storage/apple_loops_index.json`, durée et métadonnées lues dans l'en-tête CAF (pas de FFmpeg), choix par mots-clés (nom, dossiers, métadonnées). Interrupteur `media_sources.apple_loops`.
+- `SoundDesigner` : musique = ElevenLabs Music (si activée) > Apple Loops > Openverse > synthé FFmpeg ; bruitages = Apple Loops > Openverse > synthé, par type du plan (2,5 s max, fondu). Repli complet sur le synthé si FFmpeg refuse un fichier.
+- `core/auto_broll.py` : « B-roll » sans fichier MP4 = une image Openverse par plan (14 max), requête en anglais écrite par Claude (haiku), fond flouté + zoom lent, assemblé par FFmpeg. Rien trouvé = fond animé habituel.
+- Crédits : `plan["media_credits"]` + `broll_credits` -> `metadata.json` (`media_credits`), `credits.txt` à côté de la vidéo, balise `comment` du MP4, et ligne « Crédits : … » ajoutée à `social_caption` s'il y a du CC BY.
+- Tests : `tests/test_media_sources.py`.
+
 ## Voix française conçue sur le compte de l'utilisateur (29/11/2026)
 - En offre ElevenLabs gratuite, l'API refuse toutes les voix de la bibliothèque (Orion, Tenko…), quel que soit le modèle. Une voix conçue (Voice Design, catégorie « generated ») appartient au compte : l'API l'accepte (testé HTTP 200 sur le compte gratuit de Brice).
 - `core/voice_design.py` : `design()` = 3 essais (`/v1/text-to-voice/design`, eleven_ttv_v3, rien n'est ajouté au compte), `save()` = enregistre l'essai choisi (`/v1/text-to-voice`) et le valide dans « Mes voix » (narration). Préréglages narrateur / narratrice. Routes `/api/elevenlabs/design-voice` et `/api/elevenlabs/save-voice`, boutons dans la fenêtre « Mes voix » (`cliproll_elevenlabs.js`). Tests : `tests/test_voice_design.py`.
