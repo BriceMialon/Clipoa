@@ -1259,6 +1259,7 @@ class FreeSocialPublisher:
         scheduled_at: Optional[str] = None,
         publish_now: bool = False,
         public_video_url: Optional[str] = None,
+        public_image_url: Optional[str] = None,
         async_publish: bool = False,
         tiktok_options: Optional[Dict[str, Any]] = None,
     ) -> Dict[str, Any]:
@@ -1283,6 +1284,7 @@ class FreeSocialPublisher:
             "render_id": render_id,
             "video_path": video_path,
             "public_video_url": public_video_url or "",
+            "public_image_url": public_image_url or "",
             "title": title.strip()[:100],
             "caption": caption.strip(),
             "platforms": valid_platforms,
@@ -1395,6 +1397,7 @@ class FreeSocialPublisher:
                         cfg,
                         video_path=video_path,
                         public_video_url=target.get("public_video_url", ""),
+                        public_image_url=target.get("public_image_url", ""),
                         caption=target["caption"] or target["title"],
                     )
                 elif plat == "facebook":
@@ -1932,15 +1935,18 @@ class FreeSocialPublisher:
         video_path: str = "",
         public_video_url: str = "",
         caption: str = "",
+        public_image_url: str = "",
     ) -> Dict[str, Any]:
         """
         Publishes an Instagram Reel directly from local MP4 via Meta Resumable Upload
         (rupload.facebook.com/ig-api-upload — ZERO ngrok or external S3 URL required!),
-        or via public_video_url if explicitly supplied.
+        or via public_video_url if explicitly supplied, or an image post via public_image_url.
         """
         ig_user_id = cfg.get("ig_user_id")
         if not ig_user_id:
             return {"ok": False, "message": "IG User ID manquant — reconnecte Instagram via OAuth."}
+        if public_image_url:
+            return cls._publish_instagram_inner(cfg, caption=caption, public_image_url=public_image_url)
 
         # Meta abandonne l'envoi direct (rupload) au bout de ~35 s de traitement : les Reels
         # d'environ 60 s échouent (ProcessingFailedError). Si le relais propose un dépôt
@@ -2017,13 +2023,26 @@ class FreeSocialPublisher:
         video_path: str = "",
         public_video_url: str = "",
         caption: str = "",
+        public_image_url: str = "",
     ) -> Dict[str, Any]:
         ig_user_id = cfg.get("ig_user_id")
         token = cfg.get("access_token", "")
         api = f"https://graph.facebook.com/{GRAPH_VERSION}"
 
         creation_id = ""
-        if video_path and os.path.exists(video_path) and not public_video_url:
+        is_image = bool(public_image_url)
+        if is_image:
+            create = requests.post(
+                f"{api}/{ig_user_id}/media",
+                data={"image_url": public_image_url, "caption": caption, "access_token": token},
+                timeout=30,
+            )
+            if create.status_code != 200:
+                return {"ok": False, "message": f"Instagram image container {create.status_code}: {create.text[:220]}"}
+            creation_id = create.json().get("id", "")
+            if not creation_id:
+                return {"ok": False, "message": f"Instagram container ID manquant : {create.text[:180]}"}
+        elif video_path and os.path.exists(video_path) and not public_video_url:
             file_size = os.path.getsize(video_path)
             init_res = requests.post(
                 f"{api}/{ig_user_id}/media",
@@ -2086,7 +2105,7 @@ class FreeSocialPublisher:
         # Poll container processing status (~96 s for an upload, up to 10 min when Meta downloads a URL)
         finished = False
         for _ in range(150 if public_video_url else 24):
-            time.sleep(4)
+            time.sleep(2 if is_image else 4)
             try:
                 st = requests.get(
                     f"{api}/{creation_id}",
@@ -2096,12 +2115,12 @@ class FreeSocialPublisher:
                 if st.status_code == 200:
                     st_json = st.json()
                     code = (st_json.get("status_code") or "").upper()
-                    if code == "FINISHED":
+                    if code == "FINISHED" or (is_image and not code):
                         finished = True
                         break
                     if code in ("ERROR", "EXPIRED"):
                         detail = st_json.get("status") or st.text[:160]
-                        return {"ok": False, "message": f"Instagram a refusé la vidéo ({detail})."}
+                        return {"ok": False, "message": f"Instagram a refusé le média ({detail})."}
             except Exception:
                 pass
 

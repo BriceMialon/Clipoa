@@ -972,6 +972,17 @@
                   {% endfor %}
                 </div>
               </div>
+              <div class="field" id="pub-ig-panel" style="display:none; border:1px solid var(--line, rgba(0,0,0,.12)); border-radius:14px; padding:12px;">
+                <label for="ig-media-format">Format Instagram</label>
+                <select id="ig-media-format" class="input-sm" onchange="syncInstagramPanel()">
+                  <option value="reel">Reel (vidéo 9:16)</option>
+                  <option value="image">Image (publication photo)</option>
+                </select>
+                <div id="ig-image-wrap" style="display:none; margin-top:8px;">
+                  <label for="ig-image-url">Image à publier (URL HTTPS)</label>
+                  <input type="url" id="ig-image-url" class="input-sm" value="https://cliproll.app/media/og-cliproll.jpg" placeholder="https://...">
+                </div>
+              </div>
               <!-- Panneau TikTok : choix exigés par les règles Content Posting API (Direct Post) -->
               <div class="field" id="pub-tiktok-panel" style="display:none; border:1px solid var(--line, rgba(0,0,0,.12)); border-radius:14px; padding:12px;">
                 <div style="display:flex; align-items:center; gap:10px; margin-bottom:10px;">
@@ -4768,6 +4779,7 @@
       if (el.dataset.connected === '1') {
         el.classList.toggle('selected');
         refreshTikTokPanel();
+        syncInstagramPanel();
         return;
       }
       connectSocialOAuth(el.dataset.plat, 'auto', el.dataset.ready === '1');
@@ -5113,8 +5125,21 @@
         consent: true,
       };
     }
+    function instagramSelected() {
+      return !!document.querySelector('#pub-platforms .plat-pill.selected[data-plat="instagram"]');
+    }
+    function syncInstagramPanel() {
+      const panel = document.getElementById('pub-ig-panel');
+      if (!panel) return;
+      if (!instagramSelected()) { panel.style.display = 'none'; return; }
+      panel.style.display = '';
+      const isImg = val('ig-media-format') === 'image';
+      const wrap = document.getElementById('ig-image-wrap');
+      if (wrap) wrap.style.display = isImg ? '' : 'none';
+    }
     document.addEventListener('DOMContentLoaded', () => {
       refreshTikTokPanel();
+      syncInstagramPanel();
       document.getElementById('pub-video')?.addEventListener('change', () => { if (tiktokSelected()) checkTikTokDuration(); });
     });
 
@@ -5138,6 +5163,7 @@
       if (btnNow) btnNow.disabled = true;
       if (btnSch) btnSch.disabled = true;
       try {
+        const igImageUrl = (platforms.includes('instagram') && val('ig-media-format') === 'image') ? val('ig-image-url') : '';
         const data = await apiJson('/api/social/publish', {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -5148,6 +5174,7 @@
             scheduled_at: now ? '' : scheduled_at,
             publish_now: now,
             async: now,
+            public_image_url: igImageUrl || undefined,
             tiktok_options: platforms.includes('tiktok') ? tiktokOptionsPayload() : undefined,
           })
         });

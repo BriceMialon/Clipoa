@@ -1836,6 +1836,9 @@ def api_social_publish():
     scheduled_at = (data.get("scheduled_at") or "").strip() or None
     publish_now = bool(data.get("publish_now", not scheduled_at))
     public_video_url = (data.get("public_video_url") or "").strip() or None
+    public_image_url = (data.get("public_image_url") or "").strip() or None
+    if public_image_url and not public_image_url.startswith("https://"):
+        return jsonify({"ok": False, "error": "L'image Instagram doit être une URL https://"}), 400
     async_publish = bool(data.get("async", False))
 
     tiktok_options = data.get("tiktok_options") if isinstance(data.get("tiktok_options"), dict) else None
@@ -1879,6 +1882,7 @@ def api_social_publish():
             scheduled_at=scheduled_at,
             publish_now=publish_now,
             public_video_url=public_video_url,
+            public_image_url=public_image_url,
             async_publish=async_publish,
             tiktok_options=tiktok_options,
         )
