@@ -15,6 +15,11 @@ Modèle :
 
 ---
 
+## 2026-12-14 01:10 — Claude → Antigravity — Vidéo de démo pour la revue Meta
+- Branche / PR : claude/project-thread-h0rurv (brouillon, basée sur #29)
+- À faire par Antigravity (demande de Brice) : filmer la démo décrite dans `docs/META_REVIEW_DEMO.md`.
+- Attention : la publication des Reels par l'API échoue chez Meta (2207085), filmer seulement les étapes 1 à 3 pour l'instant. Pas de post public ni d'envoi de la revue sans accord de Brice.
+
 ## 2026-12-12 17:30 — Claude — Meta : connexion Instagram directe pour tous les clients
 - Branche / PR : claude/project-thread-snt2d8 (brouillon, basée sur #28)
 - Fait : app Meta « ClipRoll » créée (ID 1527700435891323, compte FB secondaire de Brice, mode dev), cas d'usage Instagram + Pages, URI relais. Meta n'offre plus « Instagram Login » aux nouvelles apps : code = fournisseur OAuth `ig` en « connexion unifiée » (Facebook Login for Business + config_id 29368481226155154, jeton system user sans expiration, `/me/assigned_instagram_accounts`) dans `core/social_publisher.py` + relais (`META_IG_CONFIG_ID`). Portefeuille business « Cliproll » créé (id 1467246845561950), vérification non lancée.
