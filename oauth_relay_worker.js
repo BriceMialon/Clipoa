@@ -35,9 +35,10 @@ const UPSTREAM_TIMEOUT_MS = 10_000; // 10 s
 // ---------- In-Isolate Bounded Sliding-Window Rate Limiter (Zero Raw IP Storage) ----------
 const _rateBuckets = new Map();
 const MAX_RATE_BUCKETS = 2000;
-const _ISOLATE_IP_SALT = crypto.randomUUID();
+let _ISOLATE_IP_SALT = "";
 
 async function hashClientIp(request) {
+  if (!_ISOLATE_IP_SALT) _ISOLATE_IP_SALT = crypto.randomUUID();
   const rawIp =
     request.headers.get("CF-Connecting-IP") ||
     (request.headers.get("X-Forwarded-For") || "").split(",")[0].trim() ||
