@@ -1,0 +1,12 @@
+{
+  "permissions": {
+    "deny": [
+      "Edit(/storage/settings.json)",
+      "Write(/storage/settings.json)",
+      "Edit(/storage/social_accounts.json)",
+      "Write(/storage/social_accounts.json)",
+      "Read(/.env)",
+      "Read(/.env.*)"
+    ]
+  }
+}
