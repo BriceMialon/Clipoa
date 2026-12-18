@@ -23,4 +23,4 @@ Pour la carte du code, les chemins, les tests et le redémarrage : lire **`CLAUD
 3. Mettre à jour **`docs/HANDOFF.md`** : en cours, branche/PR, fichiers touchés, prochaine étape. C'est le seul journal partagé (remplace `docs/antigravity-handoff/SYNC_CLAUDE.md`).
 
 ## Décisions réservées à Brice
-Ne jamais changer sans son accord explicite : **prix et offre** (19 €/mois, 149 €/an, essai, limites), nom/marque, identifiants techniques déployés (`clipoa-oauth`, `clipoa-license`, callbacks OAuth, `~/Library/Clipoa`), choix de distribution, suppression d'une fonction existante. Proposer, puis attendre sa réponse.
+Ne jamais changer sans son accord explicite : **prix et offre** (paliers, essai, limites, affiliation), nom/marque, identifiants techniques déployés (`clipoa-oauth`, `clipoa-license`, callbacks OAuth, `~/Library/Clipoa`), choix de distribution, suppression d'une fonction existante. Proposer, puis attendre sa réponse.
